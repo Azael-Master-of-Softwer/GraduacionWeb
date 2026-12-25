@@ -4,7 +4,7 @@ import { enviar } from './api'
 import { avisar } from './avisar'
 import { dineroCorto, leerMonto, porNombre, restante } from './formato'
 import type { EstadoGraduado, Pago } from './tipos'
-import { Campo, CampoMonto, Carga, Dialogo, ErrorFormulario, Vacio } from './ui'
+import { Campo, CampoMonto, Carga, Dialogo, ErrorFormulario, Filtro, Vacio } from './ui'
 import { refrescarDatos, useDato } from './useDato'
 import { useEnvio } from './useEnvio'
 
@@ -16,6 +16,8 @@ export default function RegistrarPago({ graduadoId, onCerrar }: Props) {
   const [id, setId] = useState(graduadoId ? String(graduadoId) : '')
   const [monto, setMonto] = useState('')
   const [concepto, setConcepto] = useState('')
+  const [metodo, setMetodo] = useState<'EFECTIVO' | 'TRANSFERENCIA'>('EFECTIVO')
+  const [folio, setFolio] = useState('')
   const envio = useEnvio()
 
   // Conceptos ya usados, para no escribir el mismo de varias formas
@@ -38,6 +40,8 @@ export default function RegistrarPago({ graduadoId, onCerrar }: Props) {
         graduadoId: elegido.id,
         monto: cantidad,
         concepto: concepto.trim(),
+        metodo,
+        folio: metodo === 'TRANSFERENCIA' ? folio.trim() : null,
       })
       avisar(`Pago de ${dineroCorto(cantidad)} registrado a ${elegido.identificador}.`)
       refrescarDatos()
@@ -90,6 +94,32 @@ export default function RegistrarPago({ graduadoId, onCerrar }: Props) {
                   </button>
                 )}
               </div>
+
+              <div className="campo">
+                <span className="campo-nombre">Forma de pago</span>
+                <Filtro
+                  nombre="Forma de pago"
+                  activo={metodo}
+                  onElegir={setMetodo}
+                  opciones={[
+                    { id: 'EFECTIVO', texto: 'Efectivo' },
+                    { id: 'TRANSFERENCIA', texto: 'Transferencia' },
+                  ]}
+                />
+                <span className="campo-ayuda">
+                  Cuenta de inmediato y queda tu nombre como quien lo registró.
+                </span>
+              </div>
+              {metodo === 'TRANSFERENCIA' && (
+                <Campo etiqueta="Folio (opcional)">
+                  <input
+                    value={folio}
+                    onChange={(e) => setFolio(e.target.value)}
+                    maxLength={60}
+                    autoComplete="off"
+                  />
+                </Campo>
+              )}
 
               <Campo etiqueta="Concepto">
                 <input

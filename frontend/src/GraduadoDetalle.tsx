@@ -3,19 +3,12 @@ import type { FormEvent } from 'react'
 import { enviar, textoDeError } from './api'
 import { avisar, confirmar } from './avisar'
 import Cordon from './Cordon'
+import EstadoPago from './EstadoPago'
 import { mandar, mensajeDeCodigo, puedeCompartir } from './exportar'
-import {
-  dinero,
-  dineroCorto,
-  enTexto,
-  fechaLocal,
-  leerMonto,
-  porcentaje,
-  restante,
-} from './formato'
+import { dinero, dineroCorto, fechaLocal, leerMonto, porcentaje, restante } from './formato'
 import RegistrarPago from './RegistrarPago'
 import type { EstadoGraduado, Graduado, Pago } from './tipos'
-import { Campo, CampoMonto, Carga, Dialogo, ErrorFormulario, Etiqueta, Vacio } from './ui'
+import { Campo, CampoMonto, Carga, Dialogo, ErrorFormulario, Vacio } from './ui'
 import { refrescarDatos, useDato } from './useDato'
 import { useEnvio } from './useEnvio'
 
@@ -86,12 +79,17 @@ export default function GraduadoDetalle({ graduado: g, avance, onCerrar }: Props
           return (
             <ul className="renglones">
               {suyos.map((p) => (
-                <li key={p.id} className={p.estado === 'CANCELADO' ? 'cancelado' : ''}>
+                <li
+                  key={p.id}
+                  className={
+                    p.estado === 'CANCELADO' || p.estado === 'RECHAZADO' ? 'cancelado' : ''
+                  }
+                >
                   <span>
                     {p.concepto}
                     <small>{fechaLocal(p.fecha)}</small>
                   </span>
-                  {p.estado !== 'CONFIRMADO' && <Etiqueta>{enTexto(p.estado)}</Etiqueta>}
+                  <EstadoPago estado={p.estado} />
                   <span className="monto">{dinero(p.monto)}</span>
                 </li>
               ))}

@@ -14,8 +14,8 @@ export async function copiar(texto: string, listo = 'Copiado.') {
 export const puedeCompartir =
   typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches
 
-export async function mandar(texto: string) {
-  if (!puedeCompartir) return copiar(texto, 'Mensaje copiado. Pégalo en el chat de esa persona.')
+export async function mandar(texto: string, destino = 'el chat de esa persona') {
+  if (!puedeCompartir) return copiar(texto, `Mensaje copiado. Pégalo en ${destino}.`)
   try {
     await navigator.share({ text: texto })
   } catch (err) {
@@ -48,6 +48,13 @@ export function mensajeDeCodigo(nombre: string, codigo: string): string {
     `Tu código personal es ${codigo}. Es solo tuyo, no lo compartas.`
   )
 }
+
+export const enlaceDeGrupo = (clave: string) => `${window.location.origin}/#grupo=${clave}`
+
+export const mensajeDeGrupo = (clave: string) =>
+  'Ya está lista la página de nuestra graduación.\n' +
+  `Crea tu cuenta aquí: ${enlaceDeGrupo(clave)}\n` +
+  'Usa tu nombre completo y tu matrícula. El comité aprueba cada cuenta antes de que puedas entrar.'
 
 export function mensajeTemporal(password: string): string {
   return (

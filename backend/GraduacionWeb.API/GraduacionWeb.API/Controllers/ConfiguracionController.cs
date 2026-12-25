@@ -44,6 +44,7 @@ namespace GraduacionWeb.API.Controllers
             {
                 fechaGraduacion = config?.FechaGraduacion,
                 metaPorAlumno = config?.MetaPorAlumno,
+                datosDeposito = config?.DatosDeposito,
                 totalRecaudado,
                 totalMeta,
                 graduados,
@@ -73,6 +74,23 @@ namespace GraduacionWeb.API.Controllers
                 : null;
             config.MetaPorAlumno = dto.MetaPorAlumno;
 
+            var datosDeposito = string.IsNullOrWhiteSpace(dto.DatosDeposito)
+                ? null
+                : dto.DatosDeposito.Trim();
+
+            if (datosDeposito != config.DatosDeposito)
+            {
+                config.DatosDeposito = datosDeposito;
+                _context.Anotar(User, "Cambió los datos para depositar",
+                    datosDeposito ?? "Se quitaron");
+            }
+
+            if (cambioMeta)
+            {
+                _context.Anotar(User, "Cambió la meta de todos",
+                    dto.MetaPorAlumno!.Value.Dinero());
+            }
+
             await using var transaccion =
                 await _context.Database.BeginTransactionAsync();
 
@@ -95,4 +113,4 @@ namespace GraduacionWeb.API.Controllers
             });
         }
     }
-}
+}

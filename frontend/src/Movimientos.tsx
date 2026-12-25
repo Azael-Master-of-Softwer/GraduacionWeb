@@ -1,11 +1,26 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { dinero, enTexto, soloFecha } from './formato'
+import { descargarCsv } from './exportar'
+import { dinero, enTexto, hoyISO, soloFecha } from './formato'
 import type { Movimiento } from './tipos'
 import { Carga, Filtro, Seccion, Vacio } from './ui'
 import { useDato } from './useDato'
 
 type Tipo = 'todos' | 'INGRESO' | 'EGRESO'
+
+function descargar(movimientos: Movimiento[]) {
+  descargarCsv(`ingresos-y-gastos-${hoyISO()}.csv`, [
+    ['Fecha', 'Tipo', 'Concepto', 'Actividad', 'Monto', 'Registró'],
+    ...movimientos.map((m) => [
+      m.fecha.slice(0, 10),
+      enTexto(m.tipo),
+      m.concepto,
+      m.actividad ?? 'General',
+      String(m.tipo === 'EGRESO' ? -m.monto : m.monto),
+      m.registradoPor ?? '',
+    ]),
+  ])
+}
 
 // Ingresos de actividades y gastos. La usan el alumno (solo lectura) y el admin.
 export default function Movimientos({ accion }: { accion?: (m: Movimiento) => ReactNode }) {
@@ -13,7 +28,22 @@ export default function Movimientos({ accion }: { accion?: (m: Movimiento) => Re
   const [tipo, setTipo] = useState<Tipo>('todos')
 
   return (
-    <Seccion titulo="Ingresos y gastos">
+    <Seccion
+      titulo="Ingresos y gastos"
+      accion={
+        accion &&
+        movimientos.dato &&
+        movimientos.dato.length > 0 && (
+          <button
+            type="button"
+            className="secundario"
+            onClick={() => descargar(movimientos.dato ?? [])}
+          >
+            Descargar para Excel
+          </button>
+        )
+      }
+    >
       <Carga fuente={movimientos} lineas={5}>
         {(todos) => {
           if (todos.length === 0) {

@@ -3,6 +3,7 @@
 export type General = {
   fechaGraduacion: string | null
   metaPorAlumno: number | null
+  datosDeposito?: string | null
   totalRecaudado: number
   totalMeta: number
   graduados: number
@@ -10,10 +11,14 @@ export type General = {
 }
 
 export type PagoPropio = {
+  id: number
   fecha: string
   monto: number
   concepto: string
   estado: string
+  folio: string | null
+  motivoRechazo: string | null
+  tieneComprobante: boolean
 }
 
 export type Resumen = {
@@ -21,6 +26,7 @@ export type Resumen = {
   totalGraduacion: number
   totalPagado: number
   pendiente: number
+  enRevision: number
   pagos: PagoPropio[]
 }
 
@@ -28,6 +34,29 @@ export type Pago = PagoPropio & {
   id: number
   graduadoId: number
   identificador: string
+  metodo: string | null
+  registradoPor: string | null
+  revisadoPor: string | null
+  revisadoEn: string | null
+  folioRepetido: boolean
+  esPropio: boolean
+}
+
+// Cuenta creada con el enlace del grupo que todavía no se aprueba
+export type Solicitud = {
+  id: number
+  nombre: string
+  matricula: string
+  email: string
+  fecha: string
+}
+
+export type EntradaHistorial = {
+  id: number
+  fecha: string
+  usuario: string
+  accion: string
+  detalle: string
 }
 
 export type Graduado = {
@@ -99,4 +128,6 @@ export type Usuario = {
   email: string
   roles: string[]
   identificador: string | null
+  esPrincipal: boolean
+  esPropia: boolean
 }

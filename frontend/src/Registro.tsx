@@ -8,15 +8,21 @@ import ReglasContrasena from './ReglasContrasena'
 import { contrasenaValida } from './contrasena'
 import { Campo, ErrorFormulario } from './ui'
 import { useEnvio } from './useEnvio'
+import type { Invitacion } from './useSeccion'
 
 type Props = {
-  codigoInicial: string
+  invitacion: Invitacion | null
   onRegistrado: (token: string) => void
   onIrALogin: (aviso?: string, correo?: string) => void
 }
 
-export default function Registro({ codigoInicial, onRegistrado, onIrALogin }: Props) {
-  const [codigo, setCodigo] = useState(codigoInicial)
+// Dos formas de registrarse: con un código personal (entra de una vez) o con el enlace
+// del grupo (queda en espera hasta que el comité la apruebe).
+export default function Registro({ invitacion, onRegistrado, onIrALogin }: Props) {
+  const grupo = invitacion?.tipo === 'grupo' ? invitacion.valor : ''
+  const [codigo, setCodigo] = useState(grupo ? '' : (invitacion?.valor ?? ''))
+  const [matricula, setMatricula] = useState('')
+  const [enEspera, setEnEspera] = useState(false)
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -30,6 +36,10 @@ export default function Registro({ codigoInicial, onRegistrado, onIrALogin }: Pr
       envio.setError('Escribe tu nombre completo.')
       return
     }
+    if (grupo && matricula.trim().length < 4) {
+      envio.setError('Escribe tu matrícula.')
+      return
+    }
     if (!contrasenaValida(password)) {
       envio.setError('A la contraseña le falta algo de la lista.')
       return
@@ -37,6 +47,18 @@ export default function Registro({ codigoInicial, onRegistrado, onIrALogin }: Pr
 
     void envio.guardar(async () => {
       const correo = email.trim()
+      if (grupo) {
+        await enviar('POST', '/api/Solicitudes', {
+          clave: grupo,
+          nombre: nombre.trim(),
+          matricula: matricula.trim(),
+          email: correo,
+          password,
+        })
+        setEnEspera(true)
+        return
+      }
+
       await enviar('POST', '/api/Auth/registro', {
         nombre: nombre.trim(),
         email: correo,
@@ -57,30 +79,54 @@ export default function Registro({ codigoInicial, onRegistrado, onIrALogin }: Pr
     })
   }
 
+  if (enEspera) {
+    return (
+      <PantallaAcceso>
+        <h1>Tu solicitud ya se envió</h1>
+        <p>
+          El comité va a revisar que seas tú y aprobará tu cuenta. Después entras con{' '}
+          <strong>{email.trim()}</strong> y la contraseña que acabas de crear.
+        </p>
+        <p className="nota">
+          Si ya tenías cuenta con ese correo no cambió nada: entra con tu contraseña de siempre.
+        </p>
+        <button type="button" onClick={() => onIrALogin('', email.trim())}>
+          Ir a la entrada
+        </button>
+      </PantallaAcceso>
+    )
+  }
+
   return (
     <PantallaAcceso>
       <h1>Crea tu cuenta</h1>
-      <p className="suave">Necesitas el código personal que te dio el comité.</p>
+      <p className="suave">
+        {grupo
+          ? 'Usa tus datos reales: el comité los revisa antes de aprobar tu cuenta.'
+          : 'Necesitas el código personal que te dio el comité.'}
+      </p>
 
       <form onSubmit={crear}>
-        <Campo etiqueta="Código de registro">
-          <input
-            className="codigo-entrada"
-            value={codigo}
-            onChange={(e) =>
-              setCodigo(
-                e.target.value
-                  .toUpperCase()
-                  .replace(/[^0-9A-Z]/g, '')
-                  .slice(0, 8),
-              )
-            }
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            required
-          />
-        </Campo>
+        {!grupo && (
+          <Campo etiqueta="Código de registro">
+            <input
+              className="codigo-entrada"
+              value={codigo}
+              onChange={(e) =>
+                setCodigo(
+                  e.target.value
+                    .toUpperCase()
+                    .replace(/[^0-9A-Z]/g, '')
+                    .slice(0, 8),
+                )
+              }
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              required
+            />
+          </Campo>
+        )}
 
         <Campo etiqueta="Nombre completo">
           <input
@@ -91,6 +137,19 @@ export default function Registro({ codigoInicial, onRegistrado, onIrALogin }: Pr
             required
           />
         </Campo>
+
+        {grupo && (
+          <Campo etiqueta="Matrícula">
+            <input
+              value={matricula}
+              onChange={(e) => setMatricula(e.target.value)}
+              maxLength={20}
+              inputMode="numeric"
+              autoComplete="off"
+              required
+            />
+          </Campo>
+        )}
 
         <Campo etiqueta="Correo" ayuda="Con este correo vas a entrar.">
           <input

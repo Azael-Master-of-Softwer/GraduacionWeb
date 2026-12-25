@@ -4,4 +4,9 @@
     {
         public bool EsComite { get; set; }
     }
-}
+
+    public class AdminDto
+    {
+        public bool EsAdmin { get; set; }
+    }
+}

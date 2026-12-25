@@ -75,6 +75,8 @@ namespace GraduacionWeb.API.Controllers
             };
 
             _context.Graduados.Add(graduado);
+            _context.Anotar(User, "Agregó a una persona",
+                $"{identificador}, meta {total.Dinero()}");
 
             await _context.SaveChangesAsync();
 
@@ -120,6 +122,10 @@ namespace GraduacionWeb.API.Controllers
                 return BadRequest("La meta no puede ser menor a lo que ya pagó.");
             }
 
+            _context.Anotar(User, "Editó a una persona",
+                $"{graduado.Identificador}, meta {graduado.TotalGraduacion.Dinero()} → " +
+                $"{identificador}, meta {dto.TotalGraduacion.Dinero()}");
+
             graduado.Identificador = identificador;
             graduado.TotalGraduacion = dto.TotalGraduacion;
 
@@ -161,6 +167,9 @@ namespace GraduacionWeb.API.Controllers
                 return BadRequest("Esta persona acaba de crear su cuenta, por eso no se puede eliminar.");
             }
 
+            _context.Anotar(User, "Eliminó a una persona", graduado.Identificador);
+            await _context.SaveChangesAsync();
+
             return Ok(new { mensaje = "Graduado eliminado." });
         }
 
@@ -168,8 +177,21 @@ namespace GraduacionWeb.API.Controllers
         private async Task<ResumenGraduadoDto> ConstruirResumenAsync(Graduado graduado)
         {
             var pagos = await _context.Pagos
+                .AsNoTracking()
                 .Where(p => p.GraduadoId == graduado.Id)
                 .OrderBy(p => p.Fecha)
+                .ThenBy(p => p.Id)
+                .Select(p => new PagoResumenDto
+                {
+                    Id = p.Id,
+                    Fecha = p.Fecha,
+                    Monto = p.Monto,
+                    Concepto = p.Concepto,
+                    Estado = p.Estado,
+                    Folio = p.Folio,
+                    MotivoRechazo = p.MotivoRechazo,
+                    TieneComprobante = p.Comprobante != null
+                })
                 .ToListAsync();
 
             var totalPagado = pagos
@@ -182,13 +204,8 @@ namespace GraduacionWeb.API.Controllers
                 TotalGraduacion = graduado.TotalGraduacion,
                 TotalPagado = totalPagado,
                 Pendiente = graduado.TotalGraduacion - totalPagado,
-                Pagos = pagos.Select(p => new PagoResumenDto
-                {
-                    Fecha = p.Fecha,
-                    Monto = p.Monto,
-                    Concepto = p.Concepto,
-                    Estado = p.Estado
-                }).ToList()
+                EnRevision = pagos.Where(p => p.Estado == "EN_REVISION").Sum(p => p.Monto),
+                Pagos = pagos
             };
         }
 

@@ -1,9 +1,10 @@
 import AvanceGeneracion from './AvanceGeneracion'
-import { dinero, dineroCorto, diasPara, enTexto, fechaLocal, porcentaje, restante } from './formato'
+import { dineroCorto, diasPara, fechaLocal, porcentaje, restante } from './formato'
+import MisPagos from './MisPagos'
 import Portada from './Portada'
 import ProximasFechas from './ProximasFechas'
 import type { Aviso, Evento, General, Resumen } from './tipos'
-import { Carga, Etiqueta, Seccion, Vacio } from './ui'
+import { Carga, Seccion, Vacio } from './ui'
 import { useDato } from './useDato'
 import type { Fuente } from './useDato'
 
@@ -48,6 +49,7 @@ export default function InicioAlumno({ nombre, avisos, onIr }: Props) {
               { nombre: 'Tu meta', valor: dineroCorto(r.totalGraduacion) },
             ]}
           >
+            {r.enRevision > 0 && `Tienes ${dineroCorto(r.enRevision)} en revisión. `}
             {consejo(r, general.dato?.fechaGraduacion)}
           </Portada>
         )}
@@ -92,41 +94,7 @@ export default function InicioAlumno({ nombre, avisos, onIr }: Props) {
       </div>
 
       <div className="dos ancha-izquierda">
-        <Seccion titulo="Mis pagos">
-          <Carga fuente={resumen}>
-            {(r) =>
-              r.pagos.length === 0 ? (
-                <Vacio>
-                  Aún no tienes pagos. Cuando des tu primera aportación, el comité la registra y
-                  aparece aquí.
-                </Vacio>
-              ) : (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Concepto</th>
-                      <th>Fecha</th>
-                      <th className="monto">Monto</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...r.pagos].reverse().map((p, i) => (
-                      <tr key={i} className={p.estado === 'CANCELADO' ? 'cancelado' : ''}>
-                        <td>
-                          <span className="nombre-fila">{p.concepto}</span>
-                          <small className="solo-cel">{fechaLocal(p.fecha)}</small>
-                          {p.estado !== 'CONFIRMADO' && <Etiqueta>{enTexto(p.estado)}</Etiqueta>}
-                        </td>
-                        <td className="no-cel">{fechaLocal(p.fecha)}</td>
-                        <td className="monto">{dinero(p.monto)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )
-            }
-          </Carga>
-        </Seccion>
+        <MisPagos fuente={resumen} />
 
         <Seccion
           titulo="Toda la generación"

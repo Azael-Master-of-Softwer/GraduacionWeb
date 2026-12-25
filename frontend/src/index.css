@@ -159,7 +159,7 @@ h3 {
 h2,
 h3,
 .fecha-datos strong,
-.persona p {
+.revisar-datos {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1088,36 +1088,6 @@ button.abrir {
   .nombre-fila:not(:has(+ .etiqueta)) {
     margin-right: 0;
   }
-  .personas > li {
-    position: relative;
-    gap: 0;
-    padding: 12px 0 4px;
-  }
-  .personas > li:not(:has(.acciones)) {
-    padding-bottom: 12px;
-  }
-  .personas .persona {
-    padding-right: 68px;
-  }
-  .personas .acciones {
-    gap: 0 16px;
-  }
-  .personas .enlace {
-    font-size: 0.875rem;
-  }
-  .personas .enlace.peligro {
-    position: absolute;
-    right: 0;
-    top: 2px;
-  }
-}
-@media (min-width: 700px) {
-  .personas > li {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 18px;
-    padding: 10px 0;
-  }
 }
 
 /* Ventanas */
@@ -1719,6 +1689,152 @@ button.abrir {
 .generacion {
   display: grid;
   gap: 10px;
+}
+
+/* Comprobantes y revisión de pagos */
+.revisar-datos {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.revisar-datos strong {
+  display: block;
+  font-weight: 600;
+}
+.revisar-datos small {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 0.875rem;
+}
+.deposito {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.enlace-grupo {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--hundido);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.foto-vista {
+  width: 100%;
+  max-height: 220px;
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+  background: var(--hundido);
+  object-fit: contain;
+}
+.foto-boton {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 1px dashed var(--linea-fuerte);
+  border-radius: 10px;
+  color: var(--enlace);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.foto-boton input {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.foto-boton:focus-within {
+  outline: 3px solid var(--enlace);
+  outline-offset: 2px;
+}
+.pago-con-foto,
+.pago-datos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+}
+.pago-monto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ficha > div {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--linea);
+}
+.ficha > div:first-child {
+  border-top: 0;
+}
+.ficha dt {
+  color: var(--tinta-2);
+}
+.ficha dd {
+  overflow-wrap: anywhere;
+}
+.comprobante-hueco {
+  display: block;
+  width: 100%;
+  height: 240px;
+}
+button.comprobante {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--linea);
+  border-radius: 10px;
+  background: var(--hundido);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+button.comprobante:hover:not(:disabled) {
+  background: var(--hundido);
+}
+.comprobante img {
+  display: block;
+  width: 100%;
+  max-height: 38dvh;
+  object-fit: contain;
+}
+.comprobante.grande {
+  cursor: zoom-out;
+}
+.comprobante.grande img {
+  max-height: none;
+}
+.nota a {
+  color: inherit;
+  font-weight: 600;
+}
+.historial time {
+  color: var(--tinta-2);
+  font-size: 0.875rem;
+  text-align: right;
+}
+@media (max-width: 699px) {
+  .historial time {
+    max-width: 92px;
+  }
+}
+@media (min-width: 700px) {
+  .dialogo.ancho {
+    width: min(880px, calc(100vw - 48px));
+  }
+  .pago-con-foto {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 26px;
+  }
+  .comprobante img {
+    max-height: 66dvh;
+  }
 }
 
 /* Finanzas */

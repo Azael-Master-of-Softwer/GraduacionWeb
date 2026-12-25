@@ -47,10 +47,16 @@ export function limpiarSeccion() {
   history.replaceState(null, '', window.location.pathname + window.location.search)
 }
 
-// Enlace de invitación: https://…/#codigo=ABCD1234 abre el registro ya con el
-// código escrito. Va después del # para que no quede en registros del servidor.
-export function codigoEnEnlace(): string {
-  const encontrado = /^#codigo=([0-9a-z]{4,20})$/i.exec(window.location.hash)
-  if (!encontrado) return ''
-  return encontrado[1].toUpperCase()
+// Enlaces de invitación. Van después del # para que no queden en registros del servidor.
+//   https://…/#codigo=ABCD1234  personal, con el código de una persona
+//   https://…/#grupo=ABCD1234   el mismo para todos; la cuenta queda por aprobar
+export type Invitacion = { tipo: 'codigo' | 'grupo'; valor: string }
+
+export function leerInvitacion(): Invitacion | null {
+  const encontrado = /^#(codigo|grupo)=([0-9a-z]{4,20})$/i.exec(window.location.hash)
+  if (!encontrado) return null
+  return {
+    tipo: encontrado[1].toLowerCase() as Invitacion['tipo'],
+    valor: encontrado[2].toUpperCase(),
+  }
 }

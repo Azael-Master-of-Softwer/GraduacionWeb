@@ -9,6 +9,10 @@ import {
   restante,
   simplificar,
 } from './formato'
+import Historial from './Historial'
+import PorRevisar from './PorRevisar'
+import RegistrarPago from './RegistrarPago'
+import Solicitudes from './Solicitudes'
 import TablaPagos from './TablaPagos'
 import type { EstadoGraduado, Pago } from './tipos'
 import { Buscador, Carga, Etiqueta, Filtro, Seccion, Vacio } from './ui'
@@ -100,13 +104,25 @@ function EstadoGraduados() {
 
 export default function VistaComite() {
   const pagos = useDato<Pago[]>('/api/Pagos')
+  const [registrando, setRegistrando] = useState(false)
 
   return (
     <>
+      <PorRevisar pagos={pagos.dato ?? []} />
+      <Solicitudes />
       <EstadoGraduados />
-      <Seccion titulo="Pagos registrados">
+      <Seccion
+        titulo="Pagos registrados"
+        accion={
+          <button type="button" onClick={() => setRegistrando(true)}>
+            Registrar pago
+          </button>
+        }
+      >
         <TablaPagos fuente={pagos} />
       </Seccion>
+      <Historial />
+      {registrando && <RegistrarPago onCerrar={() => setRegistrando(false)} />}
     </>
   )
 }

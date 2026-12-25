@@ -30,6 +30,7 @@ const POR_ESTADO: Record<number, string> = {
   401: 'Tu sesión terminó. Vuelve a entrar.',
   403: 'Tu cuenta no tiene permiso para hacer esto.',
   404: 'No se encontró lo que buscabas.',
+  413: 'La foto pesa demasiado. Prueba con una captura de pantalla.',
   429: 'Demasiados intentos. Espera un minuto e inténtalo de nuevo.',
 }
 
@@ -83,9 +84,11 @@ export function renovarSesion(token: string) {
   avisos?.alRenovar(token)
 }
 
-export async function api<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
+async function pedir(ruta: string, opciones: RequestInit): Promise<Response> {
   const token = tokenActual
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const headers: Record<string, string> = {}
+  // Con archivos (FormData) el navegador pone el tipo él solo
+  if (typeof opciones.body === 'string') headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
   let respuesta: Response
@@ -98,20 +101,27 @@ export async function api<T>(ruta: string, opciones: RequestInit = {}): Promise<
     )
   }
 
-  const texto = await respuesta.text()
-
   if (!respuesta.ok) {
     // Con sesión iniciada, un 401 significa que el token ya venció
     if (respuesta.status === 401 && token && token === tokenActual) avisos?.alVencer()
-    throw new ApiError(respuesta.status, mensajeDeError(texto, respuesta.status))
+    throw new ApiError(respuesta.status, mensajeDeError(await respuesta.text(), respuesta.status))
   }
+  return respuesta
+}
 
+export async function api<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
+  const texto = await (await pedir(ruta, opciones)).text()
   if (!texto) return undefined as T
   try {
     return JSON.parse(texto) as T
   } catch {
     return texto as unknown as T // la API a veces responde solo un texto
   }
+}
+
+// Fotos privadas: piden sesión, así que no se pueden poner directo en <img src>
+export async function bajarArchivo(ruta: string): Promise<Blob> {
+  return (await pedir(ruta, {})).blob()
 }
 
 // Atajo para guardar cambios: enviar('POST', '/api/Pagos', { ... })
@@ -122,7 +132,9 @@ export function enviar<T = unknown>(
 ): Promise<T> {
   return api<T>(ruta, {
     method: metodo,
-    ...(cuerpo !== undefined ? { body: JSON.stringify(cuerpo) } : {}),
+    ...(cuerpo !== undefined
+      ? { body: cuerpo instanceof FormData ? cuerpo : JSON.stringify(cuerpo) }
+      : {}),
   })
 }
 

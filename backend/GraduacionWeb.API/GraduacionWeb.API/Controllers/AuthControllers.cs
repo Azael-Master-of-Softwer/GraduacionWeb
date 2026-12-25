@@ -35,6 +35,12 @@ namespace GraduacionWeb.API.Controllers
             _context = context;
         }
 
+        // El mismo texto si el correo no existe, si la contraseña está mal o si la cuenta
+        // está bloqueada, para no revelar quién tiene cuenta
+        private const string AccesoIncorrecto =
+            "Correo o contraseña incorrectos. " +
+            "Si ya fallaste varias veces, espera 15 minutos y vuelve a intentar.";
+
         private const string CodigoUsado =
             "Este código ya se usó para crear una cuenta. " +
             "Si fuiste tú, entra con tu correo y contraseña.";
@@ -129,9 +135,13 @@ namespace GraduacionWeb.API.Controllers
         {
             var usuario = await _userManager.FindByEmailAsync(login.Email);
 
-            if (usuario == null)
+            if (usuario == null || await _userManager.IsLockedOutAsync(usuario))
             {
-                return Unauthorized("Correo o contraseña incorrectos.");
+                // Se hace el mismo trabajo que al revisar una contraseña real. Si se
+                // respondiera de inmediato, por el tiempo se sabría qué correos existen.
+                _userManager.PasswordHasher.HashPassword(new ApplicationUser(), login.Password);
+
+                return Unauthorized(AccesoIncorrecto);
             }
 
             var resultado = await _signInManager.CheckPasswordSignInAsync(
@@ -140,17 +150,18 @@ namespace GraduacionWeb.API.Controllers
                 true
             );
 
-            if (resultado.IsLockedOut)
-            {
-                return StatusCode(
-                    StatusCodes.Status429TooManyRequests,
-                    "Demasiados intentos fallidos. Intenta de nuevo en unos minutos."
-                );
-            }
-
             if (!resultado.Succeeded)
             {
-                return Unauthorized("Correo o contraseña incorrectos.");
+                return Unauthorized(AccesoIncorrecto);
+            }
+
+            // Se registró con el enlace del grupo y nadie la ha aprobado. No recibe token,
+            // así que no puede ver nada. Solo se le dice a quien puso bien la contraseña.
+            if (await _context.Solicitudes.AnyAsync(s => s.ApplicationUserId == usuario.Id))
+            {
+                return StatusCode(
+                    StatusCodes.Status403Forbidden,
+                    "Tu cuenta está en espera. Podrás entrar cuando el comité la apruebe.");
             }
 
             var claimsCuenta = await _userManager.GetClaimsAsync(usuario);
@@ -257,4 +268,4 @@ namespace GraduacionWeb.API.Controllers
             });
         }
     }
-}
+}

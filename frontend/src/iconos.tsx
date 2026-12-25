@@ -209,3 +209,12 @@ export function IconoOjo({ tachado }: { tachado: boolean }) {
     </Svg>
   )
 }
+
+export function IconoHistorial() {
+  return (
+    <Svg>
+      <path d="M3.500 12a8.500 8.500 0 1 0 2.600-6.100L3.500 8.500" />
+      <path d="M3.500 4v4.500H8M12 7.500V12l3 2" />
+    </Svg>
+  )
+}

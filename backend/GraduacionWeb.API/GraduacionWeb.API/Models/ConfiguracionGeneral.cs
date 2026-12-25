@@ -7,5 +7,11 @@
         public DateTime? FechaGraduacion { get; set; }
 
         public decimal? MetaPorAlumno { get; set; }
+
+        // Banco, titular y CLABE donde deposita la generación
+        public string? DatosDeposito { get; set; }
+
+        // Clave del enlace de registro del grupo. Sin ella, el registro está cerrado.
+        public string? ClaveRegistro { get; set; }
     }
-}
+}

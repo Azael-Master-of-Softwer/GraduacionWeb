@@ -141,15 +141,15 @@ export function CampoMonto({ valor, onCambiar, requerido, ejemplo }: MontoProps)
   )
 }
 
-type FechaProps = { valor: string; onCambiar: (v: string) => void }
+type FechaProps = { valor: string; onCambiar: (v: string) => void; max?: string }
 
 // Los límites atrapan un año escrito con dos cifras (0027)
-export function CampoFecha({ valor, onCambiar }: FechaProps) {
+export function CampoFecha({ valor, onCambiar, max = '2100-12-31' }: FechaProps) {
   return (
     <input
       type="date"
       min="2020-01-01"
-      max="2100-12-31"
+      max={max}
       value={valor}
       onChange={(e) => onCambiar(e.target.value)}
     />
@@ -215,11 +215,12 @@ type DialogoProps = {
   onCerrar: () => void
   children: ReactNode
   bloqueado?: boolean // mientras se guarda algo que no conviene interrumpir
+  ancho?: boolean // dos columnas en computadora
   fijo?: boolean // no se cierra al tocar fuera: muestra algo que no se repite
 }
 
 // Ventana sobre la página. En el celular sube desde abajo.
-export function Dialogo({ titulo, onCerrar, children, bloqueado, fijo }: DialogoProps) {
+export function Dialogo({ titulo, onCerrar, children, bloqueado, ancho, fijo }: DialogoProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
 
@@ -239,7 +240,7 @@ export function Dialogo({ titulo, onCerrar, children, bloqueado, fijo }: Dialogo
   return (
     <dialog
       ref={ref}
-      className="dialogo"
+      className={`dialogo ${ancho ? 'ancho' : ''}`}
       aria-labelledby={id}
       onCancel={(e) => {
         if (bloqueado) e.preventDefault()

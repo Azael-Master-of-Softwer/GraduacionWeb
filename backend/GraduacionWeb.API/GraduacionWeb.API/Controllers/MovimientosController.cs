@@ -80,6 +80,9 @@ namespace GraduacionWeb.API.Controllers
             };
 
             _context.Movimientos.Add(movimiento);
+            _context.Anotar(User,
+                movimiento.Tipo == "EGRESO" ? "Registró un gasto" : "Registró un ingreso",
+                $"{movimiento.Concepto}, {movimiento.Monto.Dinero()}");
             await _context.SaveChangesAsync();
 
             return Ok(new { movimiento.Id, mensaje = "Movimiento registrado." });
@@ -98,9 +101,12 @@ namespace GraduacionWeb.API.Controllers
             }
 
             _context.Movimientos.Remove(movimiento);
+            _context.Anotar(User,
+                movimiento.Tipo == "EGRESO" ? "Eliminó un gasto" : "Eliminó un ingreso",
+                $"{movimiento.Concepto}, {movimiento.Monto.Dinero()}");
             await _context.SaveChangesAsync();
 
             return Ok(new { mensaje = "Movimiento eliminado." });
         }
     }
-}
+}

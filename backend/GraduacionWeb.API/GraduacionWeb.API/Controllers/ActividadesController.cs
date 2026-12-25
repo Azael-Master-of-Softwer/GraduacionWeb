@@ -80,6 +80,7 @@ namespace GraduacionWeb.API.Controllers
             };
 
             _context.Actividades.Add(actividad);
+            _context.Anotar(User, "Creó una actividad", actividad.Nombre);
             await _context.SaveChangesAsync();
 
             return Ok(new { actividad.Id, actividad.Nombre });
@@ -126,9 +127,10 @@ namespace GraduacionWeb.API.Controllers
             }
 
             _context.Actividades.Remove(actividad);
+            _context.Anotar(User, "Eliminó una actividad", actividad.Nombre);
             await _context.SaveChangesAsync();
 
             return Ok(new { mensaje = "Actividad eliminada." });
         }
     }
-}
+}

@@ -24,12 +24,16 @@ export type Fuente<T> = {
   reintentar: () => void
 }
 
-export function useDato<T>(ruta: string, cadaMs?: number): Fuente<T> {
-  const [dato, setDato] = useState<T | null>(() => (guardados.get(ruta) as T | undefined) ?? null)
+// Con ruta null no pide nada (por ejemplo, si la cuenta no tiene permiso)
+export function useDato<T>(ruta: string | null, cadaMs?: number): Fuente<T> {
+  const [dato, setDato] = useState<T | null>(
+    () => (guardados.get(ruta ?? '') as T | undefined) ?? null,
+  )
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
+    if (!ruta) return
     let activo = true
     const miEpoca = epoca
 

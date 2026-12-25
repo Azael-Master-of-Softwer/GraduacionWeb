@@ -125,9 +125,15 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization(options =>
 {
-    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+    // Tener sesión no basta: hace falta un rango. Una cuenta que nadie ha aprobado no
+    // tiene ninguno, así que no ve nada aunque llegara a conseguir un token.
+    var conRango = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser()
+        .RequireRole("ADMIN", "COMITE", "GRADUADO")
         .Build();
+
+    options.DefaultPolicy = conRango;
+    options.FallbackPolicy = conRango;
 });
 
 builder.Services.AddRateLimiter(options =>
@@ -245,4 +251,4 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.Run();
+app.Run();

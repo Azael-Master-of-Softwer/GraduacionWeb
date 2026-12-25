@@ -18,15 +18,22 @@ import {
 } from './session'
 import type { Sesion } from './session'
 import { olvidarDatos } from './useDato'
-import { codigoEnEnlace, limpiarSeccion } from './useSeccion'
+import { leerInvitacion, limpiarSeccion } from './useSeccion'
+import type { Invitacion } from './useSeccion'
 
 const SESION_VENCIDA = 'Tu sesión terminó por seguridad. Vuelve a entrar.'
 
-type Acceso = { modo: 'login' | 'registro'; aviso: string; correo: string; codigo: string }
+type Acceso = {
+  modo: 'login' | 'registro'
+  aviso: string
+  correo: string
+  invitacion: Invitacion | null
+}
 
-function accesoInicial(): Acceso {
-  const codigo = codigoEnEnlace()
-  return { modo: codigo ? 'registro' : 'login', aviso: '', correo: '', codigo }
+// Con un enlace de invitación se abre el registro; si no, la entrada
+function accesoInicial(aviso = ''): Acceso {
+  const invitacion = leerInvitacion()
+  return { modo: invitacion ? 'registro' : 'login', aviso, correo: '', invitacion }
 }
 
 export default function App() {
@@ -36,20 +43,20 @@ export default function App() {
     return guardada
   })
   const [debeCambiar, setDebeCambiar] = useState(leerDebeCambiar)
-  const [acceso, setAcceso] = useState<Acceso>(accesoInicial)
+  const [acceso, setAcceso] = useState<Acceso>(() => accesoInicial())
 
   const token = sesion?.token ?? null
 
   const salir = useCallback(
     (aviso = '') => {
-      const codigo = codigoEnEnlace()
+      const siguiente = accesoInicial(aviso)
       configurarApi(null)
       // Si solo venció la sesión, al volver a entrar regresa a donde estaba
       if (!aviso) limpiarSeccion()
       borrarSesion(token)
       olvidarDatos()
       setDebeCambiar(false)
-      setAcceso({ modo: codigo ? 'registro' : 'login', aviso, correo: '', codigo })
+      setAcceso(siguiente)
       setSesion(null)
     },
     [token],
@@ -59,11 +66,10 @@ export default function App() {
   const conSesion = sesion !== null
   useEffect(() => {
     function revisarEnlace() {
-      const codigo = codigoEnEnlace()
-      if (!codigo) return
+      if (!leerInvitacion()) return
       if (conSesion)
-        avisar('Ya hay una cuenta abierta. Cierra sesión para usar el código.', 'error')
-      else setAcceso({ modo: 'registro', aviso: '', correo: '', codigo })
+        avisar('Ya hay una cuenta abierta. Cierra sesión para usar el enlace.', 'error')
+      else setAcceso(accesoInicial())
     }
     if (conSesion) revisarEnlace()
     window.addEventListener('hashchange', revisarEnlace)
@@ -110,7 +116,7 @@ export default function App() {
       return
     }
     configurarApi(token)
-    if (codigoEnEnlace()) limpiarSeccion()
+    if (leerInvitacion()) limpiarSeccion()
     guardarToken(token)
     guardarDebeCambiar(cambiar)
     setDebeCambiar(cambiar)
@@ -122,8 +128,8 @@ export default function App() {
     pantalla =
       acceso.modo === 'registro' ? (
         <Registro
-          key={acceso.codigo}
-          codigoInicial={acceso.codigo}
+          key={acceso.invitacion?.valor}
+          invitacion={acceso.invitacion}
           onRegistrado={(token) => iniciar(token)}
           onIrALogin={(aviso = '', correo = '') =>
             setAcceso((a) => ({ ...a, modo: 'login', aviso, correo }))

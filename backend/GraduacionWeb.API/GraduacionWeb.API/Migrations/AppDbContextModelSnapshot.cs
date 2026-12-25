@@ -17,7 +17,7 @@ namespace GraduacionWeb.API.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -153,6 +153,34 @@ namespace GraduacionWeb.API.Migrations
                     b.ToTable("Avisos");
                 });
 
+            modelBuilder.Entity("GraduacionWeb.API.Models.Comprobante", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<byte[]>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("PagoId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PagoId")
+                        .IsUnique();
+
+                    b.ToTable("Comprobantes");
+                });
+
             modelBuilder.Entity("GraduacionWeb.API.Models.ConfiguracionGeneral", b =>
                 {
                     b.Property<int>("Id")
@@ -160,6 +188,14 @@ namespace GraduacionWeb.API.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ClaveRegistro")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("DatosDeposito")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<DateTime?>("FechaGraduacion")
                         .HasColumnType("timestamp with time zone");
@@ -244,6 +280,37 @@ namespace GraduacionWeb.API.Migrations
                     b.ToTable("Graduados");
                 });
 
+            modelBuilder.Entity("GraduacionWeb.API.Models.HistorialEntrada", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("Detalle")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Historial");
+                });
+
             modelBuilder.Entity("GraduacionWeb.API.Models.Movimiento", b =>
                 {
                     b.Property<int>("Id")
@@ -305,18 +372,69 @@ namespace GraduacionWeb.API.Migrations
                     b.Property<DateTime>("Fecha")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Folio")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<int>("GraduadoId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Metodo")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<decimal>("Monto")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("MotivoRechazo")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("RegistradoPor")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime?>("RevisadoEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevisadoPor")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("GraduadoId");
 
                     b.ToTable("Pagos");
+                });
+
+            modelBuilder.Entity("GraduacionWeb.API.Models.Solicitud", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ApplicationUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Matricula")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationUserId")
+                        .IsUnique();
+
+                    b.ToTable("Solicitudes");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
@@ -451,6 +569,15 @@ namespace GraduacionWeb.API.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("GraduacionWeb.API.Models.Comprobante", b =>
+                {
+                    b.HasOne("GraduacionWeb.API.Models.Pago", null)
+                        .WithOne("Comprobante")
+                        .HasForeignKey("GraduacionWeb.API.Models.Comprobante", "PagoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GraduacionWeb.API.Models.Graduado", b =>
                 {
                     b.HasOne("GraduacionWeb.API.Models.ApplicationUser", "ApplicationUser")
@@ -480,6 +607,17 @@ namespace GraduacionWeb.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Graduado");
+                });
+
+            modelBuilder.Entity("GraduacionWeb.API.Models.Solicitud", b =>
+                {
+                    b.HasOne("GraduacionWeb.API.Models.ApplicationUser", "ApplicationUser")
+                        .WithOne()
+                        .HasForeignKey("GraduacionWeb.API.Models.Solicitud", "ApplicationUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ApplicationUser");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -531,6 +669,11 @@ namespace GraduacionWeb.API.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GraduacionWeb.API.Models.Pago", b =>
+                {
+                    b.Navigation("Comprobante");
                 });
 #pragma warning restore 612, 618
         }

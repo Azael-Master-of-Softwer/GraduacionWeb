@@ -24,6 +24,8 @@ function Formulario({ inicial }: { inicial: General }) {
   const [metaNueva, setMeta] = useState<string | null>(null)
   const fecha = fechaNueva ?? inicial.fechaGraduacion?.slice(0, 10) ?? ''
   const meta = metaNueva ?? (inicial.metaPorAlumno != null ? String(inicial.metaPorAlumno) : '')
+  const [datosNuevos, setDatos] = useState<string | null>(null)
+  const datos = datosNuevos ?? inicial.datosDeposito ?? ''
   const envio = useEnvio()
 
   async function guardar(e: FormEvent<HTMLFormElement>) {
@@ -47,6 +49,7 @@ function Formulario({ inicial }: { inicial: General }) {
       const r = await enviar<{ metaAplicadaATodos: boolean }>('PUT', '/api/Configuracion', {
         fechaGraduacion: fecha ? alMediodia(fecha) : null,
         metaPorAlumno: cantidad,
+        datosDeposito: datos.trim() || null,
       })
       avisar(
         r.metaAplicadaATodos ? 'Guardado. La meta nueva ya es la de todos.' : 'Cambios guardados.',
@@ -68,6 +71,18 @@ function Formulario({ inicial }: { inicial: General }) {
         ayuda="Es igual para todos. Al cambiarla se actualiza la de cada quien."
       >
         <CampoMonto valor={meta} onCambiar={setMeta} ejemplo="3000" />
+      </Campo>
+      <Campo
+        etiqueta="Cuenta para depositar"
+        ayuda="Banco, titular y CLABE. Solo lo ven quienes tienen cuenta en la página."
+      >
+        <textarea
+          value={datos}
+          onChange={(e) => setDatos(e.target.value)}
+          maxLength={300}
+          rows={3}
+          placeholder={'Banco\nNombre del titular\nCLABE'}
+        />
       </Campo>
       <ErrorFormulario>{envio.error}</ErrorFormulario>
       <div>

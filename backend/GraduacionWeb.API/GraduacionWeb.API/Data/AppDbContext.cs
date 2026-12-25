@@ -25,6 +25,12 @@ namespace GraduacionWeb.API.Data
 
         public DbSet<Movimiento> Movimientos { get; set; }
 
+        public DbSet<Comprobante> Comprobantes { get; set; }
+
+        public DbSet<HistorialEntrada> Historial { get; set; }
+
+        public DbSet<Solicitud> Solicitudes { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -59,12 +65,48 @@ namespace GraduacionWeb.API.Data
                 e.Property(p => p.Monto).HasPrecision(18, 2);
                 e.Property(p => p.Concepto).HasMaxLength(200);
                 e.Property(p => p.Estado).HasMaxLength(20);
+                e.Property(p => p.Metodo).HasMaxLength(20);
+                e.Property(p => p.Folio).HasMaxLength(60);
+                e.Property(p => p.RegistradoPor).HasMaxLength(256);
+                e.Property(p => p.RevisadoPor).HasMaxLength(256);
+                e.Property(p => p.MotivoRechazo).HasMaxLength(300);
+
+                // Un comprobante por pago; se borra junto con él
+                e.HasOne(p => p.Comprobante)
+                    .WithOne()
+                    .HasForeignKey<Comprobante>(c => c.PagoId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<Comprobante>(e =>
+            {
+                e.Property(c => c.Tipo).HasMaxLength(20);
+            });
+
+            // Una solicitud por cuenta; si la cuenta se borra, se va con ella
+            modelBuilder.Entity<Solicitud>(e =>
+            {
+                e.Property(s => s.Matricula).HasMaxLength(20);
+
+                e.HasOne(s => s.ApplicationUser)
+                    .WithOne()
+                    .HasForeignKey<Solicitud>(s => s.ApplicationUserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<HistorialEntrada>(e =>
+            {
+                e.Property(h => h.Usuario).HasMaxLength(256);
+                e.Property(h => h.Accion).HasMaxLength(60);
+                e.Property(h => h.Detalle).HasMaxLength(500);
             });
 
             // Configuración general de la generación
             modelBuilder.Entity<ConfiguracionGeneral>(e =>
             {
                 e.Property(c => c.MetaPorAlumno).HasPrecision(18, 2);
+                e.Property(c => c.DatosDeposito).HasMaxLength(300);
+                e.Property(c => c.ClaveRegistro).HasMaxLength(20);
             });
 
             // Actividades y movimientos de dinero
@@ -90,4 +132,4 @@ namespace GraduacionWeb.API.Data
             });
         }
     }
-}
+}

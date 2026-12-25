@@ -6,7 +6,7 @@ import type { SeccionAdmin } from './PanelAdmin'
 import Portada from './Portada'
 import ProximasFechas from './ProximasFechas'
 import RegistrarPago from './RegistrarPago'
-import type { EstadoGraduado, Evento, General, Pago, ResumenFinanzas } from './tipos'
+import type { EstadoGraduado, Evento, General, Pago, ResumenFinanzas, Solicitud } from './tipos'
 import { Carga, Seccion, Vacio } from './ui'
 import { useDato } from './useDato'
 
@@ -14,12 +14,27 @@ type Ir = (seccion: SeccionAdmin) => void
 type Tarea = { texto: string; ir: SeccionAdmin }
 
 // Lo que conviene atender, sacado de los mismos datos de la página
-function pendientes(g: General, estado: EstadoGraduado[]): Tarea[] {
+function pendientes(g: General, estado: EstadoGraduado[], pagos: Pago[], cuentas: number): Tarea[] {
   const lista: Tarea[] = []
+  const porRevisar = pagos.filter((p) => p.estado === 'EN_REVISION').length
+  if (porRevisar > 0) {
+    lista.push({
+      texto: `Revisar ${plural(porRevisar, 'comprobante', 'comprobantes')}`,
+      ir: 'pagos',
+    })
+  }
+  if (cuentas > 0) {
+    lista.push({
+      texto: `Aprobar ${plural(cuentas, 'cuenta nueva', 'cuentas nuevas')}`,
+      ir: 'usuarios',
+    })
+  }
   if (!g.fechaGraduacion)
     lista.push({ texto: 'Definir la fecha de la graduación', ir: 'configuracion' })
   if (g.metaPorAlumno == null)
     lista.push({ texto: 'Definir la meta por persona', ir: 'configuracion' })
+  if (!g.datosDeposito)
+    lista.push({ texto: 'Escribir a qué cuenta se deposita', ir: 'configuracion' })
   if (g.graduados === 0) {
     lista.push({ texto: 'Agregar a los graduados', ir: 'graduados' })
     return lista
@@ -46,6 +61,7 @@ export default function InicioAdmin({ onIr }: { onIr: Ir }) {
   const estado = useDato<EstadoGraduado[]>('/api/Graduados/estado')
   const eventos = useDato<Evento[]>('/api/EventosCalendario')
   const pagos = useDato<Pago[]>('/api/Pagos')
+  const solicitudes = useDato<Solicitud[]>('/api/Solicitudes')
   const finanzas = useDato<ResumenFinanzas>('/api/Finanzas/resumen')
   const [registrando, setRegistrando] = useState(false)
 
@@ -77,7 +93,7 @@ export default function InicioAdmin({ onIr }: { onIr: Ir }) {
             {(g) => (
               <Carga fuente={estado}>
                 {(e) => {
-                  const lista = pendientes(g, e)
+                  const lista = pendientes(g, e, pagos.dato ?? [], solicitudes.dato?.length ?? 0)
                   if (lista.length === 0) return <Vacio>Todo al día. No hay nada pendiente.</Vacio>
                   return (
                     <ul className="tareas">

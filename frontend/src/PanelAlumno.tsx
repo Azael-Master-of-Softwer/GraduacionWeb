@@ -15,6 +15,9 @@ import type { ItemMenu } from './Layout'
 import Movimientos from './Movimientos'
 import type { Sesion } from './session'
 import { useAvisosNuevos } from './useAvisosNuevos'
+import { porRevisar } from './siguientes'
+import type { Pago, Solicitud } from './tipos'
+import { useDato } from './useDato'
 import { useSeccion } from './useSeccion'
 import VistaComite from './VistaComite'
 
@@ -35,11 +38,14 @@ export default function PanelAlumno({ sesion, onSalir, esComite }: Props) {
   // Si alguien abre #comite sin ser del comité, se queda en Inicio
   const actual: Pestana = pestana === 'comite' && !esComite ? 'inicio' : pestana
 
+  const pagos = useDato<Pago[]>(esComite ? '/api/Pagos' : null, 120000)
+  const solicitudes = useDato<Solicitud[]>(esComite ? '/api/Solicitudes' : null, 120000)
   const comite: ItemMenu = {
     id: 'comite',
     texto: 'Comité',
     icono: <IconoComite />,
-    descripcion: 'Los pagos de toda la generación. Solo lo ve el comité.',
+    descripcion: 'Aprobar comprobantes y cuentas, y ver los pagos de todos. Solo lo ve el comité.',
+    insignia: porRevisar(pagos.dato) + (solicitudes.dato?.length ?? 0),
   }
 
   const items: ItemMenu[] = [

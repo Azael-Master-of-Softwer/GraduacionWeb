@@ -1,58 +1,108 @@
 import { useState } from 'react'
 import { enviar, textoDeError } from './api'
 import { avisar, confirmar } from './avisar'
+import EnlaceGrupo from './EnlaceGrupo'
 import { mandar, mensajeTemporal, puedeCompartir } from './exportar'
 import { simplificar } from './formato'
+import { IconoFlecha } from './iconos'
 import { rango } from './session'
+import Solicitudes from './Solicitudes'
 import type { Usuario } from './tipos'
-import { Buscador, Carga, Dialogo, Etiqueta, Seccion, Vacio } from './ui'
+import { Buscador, Carga, Dialogo, Etiqueta, Filtro, Seccion, Vacio } from './ui'
 import { refrescarDatos, useDato } from './useDato'
 
-async function cambiarComite(u: Usuario, esComite: boolean) {
-  const seguro = await confirmar({
-    titulo: esComite ? 'Agregar al comité' : 'Quitar del comité',
-    texto: esComite
-      ? `${u.nombre} podrá ver los pagos y el avance de toda la generación. No podrá cambiar nada.`
-      : `${u.nombre} deja de ver los pagos de los demás. Su sesión se cierra y tendrá que volver a entrar.`,
-    accion: esComite ? 'Agregar al comité' : 'Quitar del comité',
-  })
-  if (!seguro) return
-  try {
-    await enviar('PUT', `/api/Usuarios/${u.id}/comite`, { esComite })
-    avisar(
-      esComite ? 'Listo. Verá la sección Comité la próxima vez que entre.' : 'Ya no es del comité.',
-    )
-    refrescarDatos()
-  } catch (err) {
-    avisar(textoDeError(err), 'error')
-  }
-}
+type Rango = 'Alumno' | 'Comité' | 'Admin'
 
-async function eliminarCuenta(u: Usuario) {
-  const seguro = await confirmar({
-    titulo: `Eliminar la cuenta de ${u.nombre}`,
-    texto: `Ya no podrá entrar con ${u.email}. Sus pagos se conservan, y en Graduados aparece un código nuevo por si debe volver a registrarse.`,
-    accion: 'Sí, eliminar cuenta',
-    peligro: true,
-  })
-  if (!seguro) return
-  try {
-    await enviar('DELETE', `/api/Usuarios/${u.id}`)
-    avisar('Cuenta eliminada.')
-    refrescarDatos()
-  } catch (err) {
-    avisar(textoDeError(err), 'error')
-  }
+const EXPLICACION: Record<Rango, string> = {
+  Alumno: 'Ve solo su avance y sus pagos, y puede mandar comprobantes.',
+  Comité: 'Además, ve los pagos de todos, aprueba comprobantes y registra pagos en efectivo.',
+  Admin: 'Puede cambiar todo: personas, pagos, gastos, avisos, cuentas y ajustes.',
 }
-
-type Temporal = { nombre: string; password: string }
 
 export default function Usuarios() {
   const usuarios = useDato<Usuario[]>('/api/Usuarios')
   const [buscar, setBuscar] = useState('')
-  const [temporal, setTemporal] = useState<Temporal | null>(null)
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const usuario = (usuarios.dato ?? []).find((u) => u.id === abierto)
 
-  async function restablecer(u: Usuario) {
+  return (
+    <>
+      <Solicitudes />
+      <EnlaceGrupo />
+      <Seccion titulo="Cuentas creadas">
+        <Carga fuente={usuarios}>
+          {(todos) => {
+            const texto = simplificar(buscar)
+            const lista = todos.filter((u) =>
+              simplificar(`${u.nombre} ${u.email} ${u.identificador ?? ''}`).includes(texto),
+            )
+            return (
+              <>
+                <div className="herramientas">
+                  <Buscador valor={buscar} onCambiar={setBuscar} que="nombre o correo" />
+                </div>
+                {lista.length === 0 ? (
+                  <Vacio>Ninguna cuenta coincide con esa búsqueda.</Vacio>
+                ) : (
+                  <ul className="tareas">
+                    {lista.map((u) => (
+                      <li key={u.id}>
+                        <button type="button" onClick={() => setAbierto(u.id)}>
+                          <span className="revisar-datos">
+                            <strong>{u.nombre}</strong>
+                            <small>{u.email}</small>
+                          </span>
+                          {rango(u.roles) !== 'Alumno' && (
+                            <Etiqueta tono={u.roles.includes('ADMIN') ? 'verde' : 'neutro'}>
+                              {rango(u.roles)}
+                            </Etiqueta>
+                          )}
+                          <IconoFlecha />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )
+          }}
+        </Carga>
+        {usuario && <DetalleUsuario usuario={usuario} onCerrar={() => setAbierto(null)} />}
+      </Seccion>
+    </>
+  )
+}
+
+function DetalleUsuario({ usuario: u, onCerrar }: { usuario: Usuario; onCerrar: () => void }) {
+  const [temporal, setTemporal] = useState('')
+  const actual = rango(u.roles) as Rango
+  const fija = u.esPrincipal || u.esPropia
+
+  async function cambiarRango(nuevo: Rango) {
+    if (nuevo === actual) return
+    const seguro = await confirmar({
+      titulo: `Cambiar a ${u.nombre} a ${nuevo}`,
+      texto: `${EXPLICACION[nuevo]} Si tiene la página abierta, tendrá que volver a entrar.`,
+      accion: `Cambiar a ${nuevo}`,
+      peligro: nuevo === 'Admin',
+    })
+    if (!seguro) return
+    try {
+      const ruta = `/api/Usuarios/${u.id}`
+      if (nuevo === 'Admin') {
+        await enviar('PUT', `${ruta}/admin`, { esAdmin: true })
+      } else {
+        if (actual === 'Admin') await enviar('PUT', `${ruta}/admin`, { esAdmin: false })
+        await enviar('PUT', `${ruta}/comite`, { esComite: nuevo === 'Comité' })
+      }
+      avisar(`${u.nombre} ahora es ${nuevo}.`)
+    } catch (err) {
+      avisar(textoDeError(err), 'error')
+    }
+    refrescarDatos()
+  }
+
+  async function restablecer() {
     const seguro = await confirmar({
       titulo: 'Restablecer contraseña',
       texto: `La contraseña actual de ${u.nombre} deja de servir. Vas a recibir una temporal para mandársela, y al entrar elige una nueva.`,
@@ -64,103 +114,94 @@ export default function Usuarios() {
         'POST',
         `/api/Usuarios/${u.id}/restablecer`,
       )
-      setTemporal({ nombre: u.nombre, password: r.passwordTemporal })
+      setTemporal(r.passwordTemporal)
     } catch (err) {
       avisar(textoDeError(err), 'error')
     }
   }
 
-  return (
-    <Seccion titulo="Cuentas creadas">
-      <Carga fuente={usuarios}>
-        {(todos) => {
-          const texto = simplificar(buscar)
-          const lista = todos.filter((u) =>
-            simplificar(`${u.nombre} ${u.email} ${u.identificador ?? ''}`).includes(texto),
-          )
-          return (
-            <>
-              <div className="herramientas">
-                <Buscador valor={buscar} onCambiar={setBuscar} que="nombre o correo" />
-              </div>
-              {lista.length === 0 ? (
-                <Vacio>Ninguna cuenta coincide con esa búsqueda.</Vacio>
-              ) : (
-                <ul className="lista personas">
-                  {lista.map((u) => {
-                    const esAdmin = u.roles.includes('ADMIN')
-                    const esComite = u.roles.includes('COMITE')
-                    return (
-                      <li key={u.id}>
-                        <div className="persona">
-                          <div className="lista-cabecera">
-                            <h3>{u.nombre}</h3>
-                            {(esAdmin || esComite) && (
-                              <Etiqueta tono={esAdmin ? 'verde' : 'neutro'}>
-                                {rango(u.roles)}
-                              </Etiqueta>
-                            )}
-                          </div>
-                          <p className="suave">
-                            {u.email}
-                            {u.identificador && u.identificador !== u.nombre
-                              ? `, en la lista como ${u.identificador}`
-                              : ''}
-                          </p>
-                        </div>
-                        {!esAdmin && (
-                          <div className="acciones">
-                            <button
-                              type="button"
-                              className="enlace"
-                              onClick={() => void cambiarComite(u, !esComite)}
-                            >
-                              {esComite ? 'Quitar del comité' : 'Agregar al comité'}
-                            </button>
-                            <button
-                              type="button"
-                              className="enlace"
-                              onClick={() => void restablecer(u)}
-                            >
-                              Restablecer contraseña
-                            </button>
-                            <button
-                              type="button"
-                              className="enlace peligro"
-                              onClick={() => void eliminarCuenta(u)}
-                              aria-label={`Eliminar la cuenta de ${u.nombre}`}
-                            >
-                              Eliminar
-                            </button>
-                          </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </>
-          )
-        }}
-      </Carga>
+  async function eliminarCuenta() {
+    const seguro = await confirmar({
+      titulo: `Eliminar la cuenta de ${u.nombre}`,
+      texto: `Ya no podrá entrar con ${u.email}. Sus pagos se conservan, y en Graduados aparece un código nuevo por si debe volver a registrarse.`,
+      accion: 'Sí, eliminar cuenta',
+      peligro: true,
+    })
+    if (!seguro) return
+    try {
+      await enviar('DELETE', `/api/Usuarios/${u.id}`)
+      avisar('Cuenta eliminada.')
+      refrescarDatos()
+      onCerrar()
+    } catch (err) {
+      avisar(textoDeError(err), 'error')
+    }
+  }
 
-      {temporal && (
-        <Dialogo titulo="Contraseña temporal" onCerrar={() => setTemporal(null)} fijo>
+  if (temporal) {
+    return (
+      <Dialogo titulo="Contraseña temporal" onCerrar={onCerrar} fijo>
+        <p>
+          Mándasela solo a {u.nombre}. No se vuelve a mostrar: si se pierde, puedes generar otra.
+        </p>
+        <p className="codigo">{temporal}</p>
+        <div className="dialogo-acciones">
+          <button type="button" className="secundario" onClick={onCerrar}>
+            Cerrar
+          </button>
+          <button type="button" onClick={() => void mandar(mensajeTemporal(temporal))}>
+            {puedeCompartir ? 'Enviar contraseña' : 'Copiar mensaje'}
+          </button>
+        </div>
+      </Dialogo>
+    )
+  }
+
+  return (
+    <Dialogo titulo={u.nombre} onCerrar={onCerrar}>
+      <p className="suave">
+        {u.email}
+        {u.identificador && u.identificador !== u.nombre
+          ? `, en la lista como ${u.identificador}`
+          : ''}
+      </p>
+
+      <div className="campo">
+        <span className="campo-nombre">Rango</span>
+        {fija ? (
           <p>
-            Mándasela solo a {temporal.nombre}. No se vuelve a mostrar: si se pierde, puedes generar
-            otra.
+            {actual}.{' '}
+            {u.esPrincipal
+              ? 'Es la cuenta principal de la página y no se puede quitar.'
+              : 'Es tu cuenta: solo otro admin puede cambiarte el rango.'}
           </p>
-          <p className="codigo">{temporal.password}</p>
-          <div className="dialogo-acciones">
-            <button type="button" className="secundario" onClick={() => setTemporal(null)}>
-              Cerrar
-            </button>
-            <button type="button" onClick={() => void mandar(mensajeTemporal(temporal.password))}>
-              {puedeCompartir ? 'Enviar contraseña' : 'Copiar mensaje'}
-            </button>
-          </div>
-        </Dialogo>
+        ) : (
+          <>
+            <Filtro
+              nombre="Rango"
+              activo={actual}
+              onElegir={(r) => void cambiarRango(r)}
+              opciones={[
+                { id: 'Alumno', texto: 'Alumno' },
+                { id: 'Comité', texto: 'Comité' },
+                { id: 'Admin', texto: 'Admin' },
+              ]}
+            />
+            <span className="campo-ayuda">{EXPLICACION[actual]}</span>
+          </>
+        )}
+      </div>
+
+      {actual !== 'Admin' && (
+        <div className="dialogo-acciones">
+          <button type="button" className="enlace peligro" onClick={() => void eliminarCuenta()}>
+            Eliminar cuenta
+          </button>
+          <button type="button" className="secundario" onClick={() => void restablecer()}>
+            Restablecer contraseña
+          </button>
+        </div>
       )}
-    </Seccion>
+    </Dialogo>
   )
 }

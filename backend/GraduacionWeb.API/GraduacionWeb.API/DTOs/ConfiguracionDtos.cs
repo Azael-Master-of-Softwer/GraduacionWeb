@@ -11,5 +11,8 @@ namespace GraduacionWeb.API.DTOs
             ConvertValueInInvariantCulture = true,
             ErrorMessage = "La meta por alumno debe ser mayor a 0.")]
         public decimal? MetaPorAlumno { get; set; }
+
+        [StringLength(300, ErrorMessage = "Los datos para depositar no pueden pasar de 300 caracteres.")]
+        public string? DatosDeposito { get; set; }
     }
-}
+}
