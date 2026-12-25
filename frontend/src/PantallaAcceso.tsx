@@ -1,40 +1,43 @@
 import type { ReactNode } from 'react'
 import BotonTema from './BotonTema'
+import { Borla } from './Cordon'
+import { GENERACION } from './formato'
 import { IconoAvisos, IconoBirrete, IconoCalendario, IconoFinanzas } from './iconos'
+import Roseton from './Roseton'
 
-// Pantalla de inicio de sesión y registro:
-// en computadora se divide en portada (izquierda) y formulario (derecha).
+// Inicio de sesión y registro. En computadora: portada a la izquierda y
+// formulario a la derecha. En celular: portada corta arriba.
 export default function PantallaAcceso({ children }: { children: ReactNode }) {
   return (
     <div className="acceso">
       <aside className="acceso-portada">
+        <Roseton />
+        <span className="acceso-cordon">
+          <Borla />
+        </span>
+
         <div className="marca">
-          <span className="marca-logo">
-            <IconoBirrete />
+          <IconoBirrete tamano={34} />
+          <span>
+            <strong>Graduación</strong>
+            <small>{GENERACION}</small>
           </span>
-          <strong>Graduación</strong>
         </div>
 
-        <div className="portada-texto">
-          <h2>Toda tu graduación, en un solo lugar.</h2>
-          <p>
-            Consulta tus aportaciones, las fechas importantes y los avisos del comité sin
-            perderte nada.
-          </p>
-          <ul className="portada-lista">
+        <div className="acceso-texto">
+          <p className="lema">Toda tu graduación, en un solo lugar</p>
+          <ul>
             <li>
               <IconoFinanzas /> Tus pagos y lo que falta para la meta
             </li>
             <li>
-              <IconoCalendario /> Calendario con las fechas clave
+              <IconoCalendario /> Las fechas importantes en un calendario
             </li>
             <li>
-              <IconoAvisos /> Avisos del comité al momento
+              <IconoAvisos /> Los avisos del comité
             </li>
           </ul>
         </div>
-
-        <IconoBirrete tamano={260} />
       </aside>
 
       <main className="acceso-formulario">

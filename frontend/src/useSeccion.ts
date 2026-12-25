@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 // Así, al recargar la página se queda donde estabas y el botón "atrás" del
 // navegador regresa a la sección anterior.
 function leer<T extends string>(validas: readonly T[], inicial: T): T {
-  const hash = decodeURIComponent(window.location.hash.slice(1))
+  const hash = window.location.hash.slice(1)
   return (validas as readonly string[]).includes(hash) ? (hash as T) : inicial
 }
 
@@ -45,4 +45,12 @@ export function useSeccion<T extends string>(
 
 export function limpiarSeccion() {
   history.replaceState(null, '', window.location.pathname + window.location.search)
+}
+
+// Enlace de invitación: https://…/#codigo=ABCD1234 abre el registro ya con el
+// código escrito. Va después del # para que no quede en registros del servidor.
+export function codigoEnEnlace(): string {
+  const encontrado = /^#codigo=([0-9a-z]{4,20})$/i.exec(window.location.hash)
+  if (!encontrado) return ''
+  return encontrado[1].toUpperCase()
 }

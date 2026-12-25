@@ -1,139 +1,156 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { enviar, textoDeError } from './api'
+import { avisar, confirmar } from './avisar'
 import { fechaHora } from './formato'
-import { useLista } from './useLista'
+import type { Aviso } from './tipos'
+import { Campo, Carga, Dialogo, ErrorFormulario, Etiqueta, Seccion, Vacio } from './ui'
+import { refrescarDatos, useDato } from './useDato'
+import { useEnvio } from './useEnvio'
 
-type Aviso = {
-  id: number
-  titulo: string
-  mensaje: string
-  fecha: string
-  estado: string
+async function alternar(a: Aviso) {
+  const ocultar = a.estado === 'ACTIVO'
+  try {
+    await enviar('PUT', `/api/Avisos/${a.id}`, {
+      titulo: a.titulo,
+      mensaje: a.mensaje,
+      estado: ocultar ? 'INACTIVO' : 'ACTIVO',
+    })
+    avisar(ocultar ? 'El aviso ya no lo ven los alumnos.' : 'Aviso publicado.')
+    refrescarDatos()
+  } catch (err) {
+    avisar(textoDeError(err), 'error')
+  }
 }
 
-export default function Avisos({ token }: { token: string }) {
-  const avisos = useLista<Aviso>('/api/Avisos', token)
+async function eliminar(a: Aviso) {
+  const seguro = await confirmar({
+    titulo: 'Eliminar este aviso',
+    texto: `"${a.titulo}" se borra para todos. Si solo quieres que no se vea, puedes ocultarlo.`,
+    accion: 'Sí, eliminar',
+    peligro: true,
+  })
+  if (!seguro) return
+  try {
+    await enviar('DELETE', `/api/Avisos/${a.id}`)
+    avisar('Aviso eliminado.')
+    refrescarDatos()
+  } catch (err) {
+    avisar(textoDeError(err), 'error')
+  }
+}
 
-  const [titulo, setTitulo] = useState('')
-  const [mensaje, setMensaje] = useState('')
-  const [error, setError] = useState('')
-  const [guardando, setGuardando] = useState(false)
+export default function Avisos() {
+  const avisos = useDato<Aviso[]>('/api/Avisos')
+  const [abierto, setAbierto] = useState<Aviso | 'nuevo' | null>(null)
 
-  async function crear(e: FormEvent) {
+  return (
+    <Seccion
+      titulo="Avisos para la generación"
+      accion={
+        <button type="button" onClick={() => setAbierto('nuevo')}>
+          Escribir aviso
+        </button>
+      }
+    >
+      <Carga fuente={avisos}>
+        {(lista) =>
+          lista.length === 0 ? (
+            <Vacio>Aún no hay avisos. Lo que publiques les aparece a todos al entrar.</Vacio>
+          ) : (
+            <ul className="lista lectura">
+              {lista.map((a) => (
+                <li key={a.id} className={a.estado === 'ACTIVO' ? '' : 'apagado'}>
+                  <div className="lista-cabecera">
+                    <h3>{a.titulo}</h3>
+                    {a.estado !== 'ACTIVO' && <Etiqueta>Oculto</Etiqueta>}
+                  </div>
+                  <p className="mensaje">{a.mensaje}</p>
+                  <p className="suave">{fechaHora(a.fecha)}</p>
+                  <div className="acciones">
+                    <button type="button" className="enlace" onClick={() => setAbierto(a)}>
+                      Editar
+                    </button>
+                    <button type="button" className="enlace" onClick={() => void alternar(a)}>
+                      {a.estado === 'ACTIVO' ? 'Ocultar' : 'Publicar'}
+                    </button>
+                    <button
+                      type="button"
+                      className="enlace peligro"
+                      onClick={() => void eliminar(a)}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </Carga>
+      {abierto && (
+        <FormularioAviso
+          aviso={abierto === 'nuevo' ? null : abierto}
+          onCerrar={() => setAbierto(null)}
+        />
+      )}
+    </Seccion>
+  )
+}
+
+function FormularioAviso({ aviso: a, onCerrar }: { aviso: Aviso | null; onCerrar: () => void }) {
+  const [titulo, setTitulo] = useState(a?.titulo ?? '')
+  const [mensaje, setMensaje] = useState(a?.mensaje ?? '')
+  const envio = useEnvio()
+
+  function guardar(e: FormEvent) {
     e.preventDefault()
-    setError('')
-    if (titulo.trim().length < 3 || mensaje.trim().length < 3) {
-      setError('El título y el mensaje deben tener al menos 3 caracteres.')
-      return
-    }
+    const datos = { titulo: titulo.trim(), mensaje: mensaje.trim() }
+    if (datos.titulo.length < 3) return envio.setError('Escribe un título, con al menos 3 letras.')
+    if (datos.mensaje.length < 3) return envio.setError('Escribe el mensaje.')
 
-    setGuardando(true)
-    try {
-      await api(
-        '/api/Avisos',
-        {
-          method: 'POST',
-          body: JSON.stringify({ titulo: titulo.trim(), mensaje: mensaje.trim() }),
-        },
-        token,
-      )
-      setTitulo('')
-      setMensaje('')
-      avisos.recargar()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo crear el aviso.')
-    } finally {
-      setGuardando(false)
-    }
-  }
-
-  async function alternar(a: Aviso) {
-    setError('')
-    try {
-      await api(
-        `/api/Avisos/${a.id}`,
-        {
-          method: 'PUT',
-          body: JSON.stringify({
-            titulo: a.titulo,
-            mensaje: a.mensaje,
-            estado: a.estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO',
-          }),
-        },
-        token,
-      )
-      avisos.recargar()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo actualizar el aviso.')
-    }
-  }
-
-  async function eliminar(a: Aviso) {
-    if (!window.confirm(`¿Eliminar el aviso "${a.titulo}"?`)) return
-    setError('')
-    try {
-      await api(`/api/Avisos/${a.id}`, { method: 'DELETE' }, token)
-      avisos.recargar()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el aviso.')
-    }
+    void envio.guardar(async () => {
+      if (a) await enviar('PUT', `/api/Avisos/${a.id}`, { ...datos, estado: a.estado })
+      else await enviar('POST', '/api/Avisos', datos)
+      avisar(a ? 'Cambios guardados.' : 'Aviso publicado.')
+      refrescarDatos()
+      onCerrar()
+    })
   }
 
   return (
-    <section>
-      <h2>Avisos</h2>
-
-      <form onSubmit={crear} className="columna">
-        <label>
-          Título
+    <Dialogo
+      titulo={a ? 'Editar aviso' : 'Escribir aviso'}
+      onCerrar={onCerrar}
+      bloqueado={envio.enviando}
+    >
+      <form noValidate onSubmit={guardar}>
+        <Campo etiqueta="Título">
           <input
             value={titulo}
             onChange={(e) => setTitulo(e.target.value)}
             maxLength={100}
+            autoComplete="off"
           />
-        </label>
-        <label>
-          Mensaje
+        </Campo>
+        <Campo etiqueta="Mensaje">
           <textarea
             value={mensaje}
             onChange={(e) => setMensaje(e.target.value)}
             maxLength={2000}
-            rows={3}
+            rows={6}
           />
-        </label>
-        <div>
-          <button type="submit" disabled={guardando}>
-            {guardando ? 'Publicando…' : 'Publicar aviso'}
+        </Campo>
+        <ErrorFormulario>{envio.error}</ErrorFormulario>
+        <div className="dialogo-acciones">
+          <button type="button" className="secundario" onClick={onCerrar} disabled={envio.enviando}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={envio.enviando}>
+            {envio.enviando ? 'Guardando…' : a ? 'Guardar cambios' : 'Publicar aviso'}
           </button>
         </div>
       </form>
-
-      {error && <p className="error">{error}</p>}
-      {avisos.error && <p className="error">{avisos.error}</p>}
-      {!avisos.datos && !avisos.error && <p className="suave">Cargando…</p>}
-      {avisos.datos && avisos.datos.length === 0 && (
-        <p className="suave">Aún no hay avisos.</p>
-      )}
-
-      {avisos.datos?.map((a) => (
-        <article key={a.id} className={`item ${a.estado === 'ACTIVO' ? '' : 'inactivo'}`}>
-          <div className="item-cabecera">
-            <strong>{a.titulo}</strong>
-            <span className="etiqueta">{a.estado}</span>
-          </div>
-          <p className="mensaje">{a.mensaje}</p>
-          <p className="suave">{fechaHora(a.fecha)}</p>
-          <div className="acciones">
-            <button type="button" className="secundario" onClick={() => alternar(a)}>
-              {a.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'}
-            </button>
-            <button type="button" className="peligro" onClick={() => eliminar(a)}>
-              Eliminar
-            </button>
-          </div>
-        </article>
-      ))}
-    </section>
+    </Dialogo>
   )
 }

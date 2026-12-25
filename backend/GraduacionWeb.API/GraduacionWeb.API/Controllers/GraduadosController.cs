@@ -1,11 +1,11 @@
 ﻿using GraduacionWeb.API.Data;
 using GraduacionWeb.API.DTOs;
+using GraduacionWeb.API.Helpers;
 using GraduacionWeb.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using System.Security.Cryptography;
 
 namespace GraduacionWeb.API.Controllers
 {
@@ -25,7 +25,10 @@ namespace GraduacionWeb.API.Controllers
         [Authorize(Roles = "ADMIN")]
         public async Task<IActionResult> ObtenerGraduados()
         {
-            var graduados = await _context.Graduados.ToListAsync();
+            var graduados = await _context.Graduados
+                .AsNoTracking()
+                .OrderBy(g => g.Identificador)
+                .ToListAsync();
             return Ok(graduados);
         }
 
@@ -38,7 +41,7 @@ namespace GraduacionWeb.API.Controllers
 
             if (await _context.Graduados.AnyAsync(g => g.Identificador == identificador))
             {
-                return Conflict("Ya existe un graduado con ese identificador.");
+                return Conflict("Ya hay alguien con ese nombre en la lista.");
             }
 
             decimal total;
@@ -55,23 +58,13 @@ namespace GraduacionWeb.API.Controllers
 
                 if (!meta.HasValue)
                 {
-                    return BadRequest("Define primero la meta por alumno en Configuración o indica el total.");
+                    return BadRequest("Escribe su meta, o define una para todos en Ajustes.");
                 }
 
                 total = meta.Value;
             }
 
-            string codigo;
-
-            do
-            {
-                codigo = Convert.ToHexString(
-                    RandomNumberGenerator.GetBytes(4)
-                );
-            }
-            while (await _context.Graduados.AnyAsync(
-                g => g.CodigoRegistro == codigo
-            ));
+            var codigo = await CodigoHelper.GenerarAsync(_context);
 
             var graduado = new Graduado
             {
@@ -93,6 +86,82 @@ namespace GraduacionWeb.API.Controllers
                 graduado.TotalGraduacion,
                 codigoRegistro = codigo
             });
+        }
+
+        // Corregir el nombre o el total de un graduado
+        [HttpPut("{id}")]
+        [Authorize(Roles = "ADMIN")]
+        public async Task<IActionResult> EditarGraduado(int id, GraduadoEditarDto dto)
+        {
+            var graduado = await _context.Graduados
+                .FirstOrDefaultAsync(g => g.Id == id);
+
+            if (graduado == null)
+            {
+                return NotFound("Graduado no encontrado.");
+            }
+
+            var identificador = dto.Identificador.Trim();
+
+            if (await _context.Graduados.AnyAsync(
+                g => g.Id != id && g.Identificador == identificador))
+            {
+                return Conflict("Ya hay alguien con ese nombre en la lista.");
+            }
+
+            var pagado = await _context.Pagos
+                .Where(p => p.GraduadoId == id && p.Estado == "CONFIRMADO")
+                .SumAsync(p => (decimal?)p.Monto) ?? 0m;
+
+            // Si la meta no cambia, siempre se puede corregir el nombre
+            if (dto.TotalGraduacion != graduado.TotalGraduacion
+                && dto.TotalGraduacion < pagado)
+            {
+                return BadRequest("La meta no puede ser menor a lo que ya pagó.");
+            }
+
+            graduado.Identificador = identificador;
+            graduado.TotalGraduacion = dto.TotalGraduacion;
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new { mensaje = "Graduado actualizado." });
+        }
+
+        // Eliminar un graduado creado por error: solo si no tiene cuenta ni pagos
+        [HttpDelete("{id}")]
+        [Authorize(Roles = "ADMIN")]
+        public async Task<IActionResult> EliminarGraduado(int id)
+        {
+            var graduado = await _context.Graduados
+                .FirstOrDefaultAsync(g => g.Id == id);
+
+            if (graduado == null)
+            {
+                return NotFound("Graduado no encontrado.");
+            }
+
+            if (graduado.ApplicationUserId != null)
+            {
+                return BadRequest("Esta persona ya creó su cuenta, por eso no se puede eliminar.");
+            }
+
+            if (await _context.Pagos.AnyAsync(p => p.GraduadoId == id))
+            {
+                return BadRequest("Este graduado tiene pagos registrados, por eso no se puede eliminar.");
+            }
+
+            // Se vuelve a revisar al borrar, por si se registró en ese instante
+            var borrados = await _context.Graduados
+                .Where(g => g.Id == id && g.ApplicationUserId == null)
+                .ExecuteDeleteAsync();
+
+            if (borrados == 0)
+            {
+                return BadRequest("Esta persona acaba de crear su cuenta, por eso no se puede eliminar.");
+            }
+
+            return Ok(new { mensaje = "Graduado eliminado." });
         }
 
         // Arma el resumen de un graduado (lo usan los dos endpoints)

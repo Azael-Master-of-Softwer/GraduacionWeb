@@ -8,7 +8,7 @@ function Svg({ children }: { children: ReactNode }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -131,8 +131,81 @@ export function IconoSalir() {
 export function IconoBirrete({ tamano = 22 }: { tamano?: number }) {
   return (
     <svg width={tamano} height={tamano} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 3L1 9l11 6 9-4.9V17h2V9L12 3z" />
-      <path d="M5 13.2V17c0 1.7 3.1 3 7 3s7-1.3 7-3v-3.8l-7 3.8-7-3.8z" opacity="0.75" />
+      <path d="M12 3.2L1 8.6l11 5.4 9.200-4.500V16a.9.9 0 0 0 1.800 0V8.600L12 3.200z" />
+      <path
+        d="M5 12.300V16.500c0 1.800 3.100 3.300 7 3.300s7-1.500 7-3.300v-4.200l-7 3.400-7-3.400z"
+        opacity="0.72"
+      />
     </svg>
+  )
+}
+
+export function IconoSol() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="4.500" />
+      <path d="M12 2v2M12 20v2M4.200 4.200l1.400 1.400M18.400 18.400l1.400 1.400M2 12h2M20 12h2M4.200 19.800l1.400-1.400M18.400 5.600l1.400-1.400" />
+    </Svg>
+  )
+}
+
+export function IconoLuna() {
+  return (
+    <Svg>
+      <path d="M21 12.800A9 9 0 1 1 11.200 3 7 7 0 0 0 21 12.800z" />
+    </Svg>
+  )
+}
+
+export function IconoCerrar() {
+  return (
+    <Svg>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  )
+}
+
+export function IconoMas() {
+  return (
+    <Svg>
+      <circle cx="5" cy="12" r="1.200" />
+      <circle cx="12" cy="12" r="1.200" />
+      <circle cx="19" cy="12" r="1.200" />
+    </Svg>
+  )
+}
+
+export function IconoBuscar() {
+  return (
+    <Svg>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-3.800-3.800" />
+    </Svg>
+  )
+}
+
+export function IconoFlecha({ atras }: { atras?: boolean }) {
+  return (
+    <Svg>
+      <path d={atras ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+    </Svg>
+  )
+}
+
+export function IconoListo() {
+  return (
+    <Svg>
+      <path d="M4.500 12.500l5 5 10-11" />
+    </Svg>
+  )
+}
+
+export function IconoOjo({ tachado }: { tachado: boolean }) {
+  return (
+    <Svg>
+      <path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7-10-7-10-7z" />
+      <circle cx="12" cy="12" r="3" />
+      {tachado && <path d="M4 4l16 16" />}
+    </Svg>
   )
 }

@@ -1,25 +1,33 @@
 import { fechaHora } from './formato'
-import type { Aviso } from './useAvisosNuevos'
+import type { Aviso } from './tipos'
+import { Carga, Etiqueta, Seccion, Vacio } from './ui'
+import type { Fuente } from './useDato'
 
-type Props = { avisos: Aviso[] | null; error: string; visto: number }
+type Props = { fuente: Fuente<Aviso[]>; esNuevo: (a: Aviso) => boolean }
 
-export default function AvisosAlumno({ avisos, error, visto }: Props) {
+export default function AvisosAlumno({ fuente, esNuevo }: Props) {
   return (
-    <section>
-      <h2>Avisos</h2>
-      {error && <p className="error">{error}</p>}
-      {!avisos && !error && <p className="suave">Cargando…</p>}
-      {avisos && avisos.length === 0 && <p className="suave">No hay avisos por ahora.</p>}
-      {avisos?.map((a) => (
-        <article key={a.id} className="item">
-          <div className="item-cabecera">
-            <strong>{a.titulo}</strong>
-            {a.id > visto && <span className="etiqueta rango">NUEVO</span>}
-          </div>
-          <p className="mensaje">{a.mensaje}</p>
-          <p className="suave">{fechaHora(a.fecha)}</p>
-        </article>
-      ))}
-    </section>
+    <Seccion titulo="Del comité para todos">
+      <Carga fuente={fuente}>
+        {(avisos) =>
+          avisos.length === 0 ? (
+            <Vacio>El comité todavía no publica avisos.</Vacio>
+          ) : (
+            <ul className="lista lectura">
+              {avisos.map((a) => (
+                <li key={a.id}>
+                  <div className="lista-cabecera">
+                    <h3>{a.titulo}</h3>
+                    {esNuevo(a) && <Etiqueta tono="oro">Nuevo</Etiqueta>}
+                  </div>
+                  <p className="mensaje">{a.mensaje}</p>
+                  <p className="suave">{fechaHora(a.fecha)}</p>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </Carga>
+    </Seccion>
   )
 }

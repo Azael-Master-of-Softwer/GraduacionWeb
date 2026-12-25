@@ -1,49 +1,66 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { enviar } from './api'
 import CampoContrasena from './CampoContrasena'
 import PantallaAcceso from './PantallaAcceso'
+import { Campo, ErrorFormulario } from './ui'
+import { useEnvio } from './useEnvio'
 
 type Props = {
-  onLogin: (token: string) => void
+  aviso: string
+  correoInicial: string
+  onLogin: (token: string, debeCambiar: boolean) => void
   onIrARegistro: () => void
 }
 
-export default function Login({ onLogin, onIrARegistro }: Props) {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [cargando, setCargando] = useState(false)
+// Si la respuesta tarda, se explica por qué en vez de dejar solo "Entrando…"
+export function AvisoDeEspera({ activo }: { activo: boolean }) {
+  return activo ? <EsperaLarga /> : null
+}
 
-  async function enviar(e: FormEvent) {
+function EsperaLarga() {
+  const [tarda, setTarda] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setTarda(true), 3000)
+    return () => clearTimeout(t)
+  }, [])
+  if (!tarda) return null
+  return (
+    <p className="suave" role="status">
+      El servidor está despertando. La primera visita del día puede tardar hasta un minuto.
+    </p>
+  )
+}
+
+export default function Login({ aviso, correoInicial, onLogin, onIrARegistro }: Props) {
+  const [email, setEmail] = useState(correoInicial)
+  const [password, setPassword] = useState('')
+  const [ayuda, setAyuda] = useState(false)
+  const envio = useEnvio()
+
+  function entrar(e: FormEvent) {
     e.preventDefault()
-    setError('')
-    setCargando(true)
-    try {
-      const respuesta = await api<{ token: string }>('/api/Auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      })
-      onLogin(respuesta.token)
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'No se pudo conectar con el servidor. Inténtalo de nuevo.',
+    void envio.guardar(async () => {
+      const r = await enviar<{ token: string; debeCambiarPassword?: boolean }>(
+        'POST',
+        '/api/Auth/login',
+        { email: email.trim(), password },
       )
-    } finally {
-      setCargando(false)
-    }
+      onLogin(r.token, Boolean(r.debeCambiarPassword))
+    })
   }
 
   return (
     <PantallaAcceso>
-      <h1>Iniciar sesión</h1>
-      <p className="suave">Entra con tu correo para ver tu información.</p>
+      <h1>Entra a tu cuenta</h1>
+      {aviso && (
+        <p className="nota" role="status">
+          {aviso}
+        </p>
+      )}
 
-      <form onSubmit={enviar}>
-        <label>
-          Correo
+      <form onSubmit={entrar}>
+        <Campo etiqueta="Correo">
           <input
             type="email"
             value={email}
@@ -51,36 +68,45 @@ export default function Login({ onLogin, onIrARegistro }: Props) {
             autoComplete="email"
             required
           />
-        </label>
+        </Campo>
 
-        <label>
-          Contraseña
+        <Campo etiqueta="Contraseña">
           <CampoContrasena
             value={password}
             onChange={setPassword}
             autoComplete="current-password"
           />
-        </label>
+        </Campo>
 
-        {error && <p className="error">{error}</p>}
+        <ErrorFormulario>{envio.error}</ErrorFormulario>
 
-        <button type="submit" disabled={cargando}>
-          {cargando ? 'Entrando…' : 'Entrar'}
+        <button type="submit" disabled={envio.enviando}>
+          {envio.enviando ? 'Entrando…' : 'Entrar'}
         </button>
-
-        {cargando && (
-          <p className="suave">
-            La primera vez del día puede tardar hasta un minuto en responder.
-          </p>
-        )}
+        <AvisoDeEspera activo={envio.enviando} />
       </form>
 
-      <p className="suave pie">
-        ¿Tienes un código de registro?{' '}
-        <button type="button" className="enlace" onClick={onIrARegistro}>
+      <button
+        type="button"
+        className="enlace"
+        onClick={() => setAyuda((v) => !v)}
+        aria-expanded={ayuda}
+      >
+        Olvidé mi contraseña
+      </button>
+      {ayuda && (
+        <p className="nota">
+          Pide a quien administra la página que la restablezca. Te dará una contraseña temporal y,
+          al entrar, eliges una nueva.
+        </p>
+      )}
+
+      <div className="acceso-pie">
+        <p>¿Te dieron un código de registro?</p>
+        <button type="button" className="secundario" onClick={onIrARegistro}>
           Crear mi cuenta
         </button>
-      </p>
+      </div>
     </PantallaAcceso>
   )
 }

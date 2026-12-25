@@ -1,228 +1,170 @@
-import { useState } from 'react'
-import type { Actividad, Movimiento, ResumenFinanzas } from './finanzasTipos'
-import { dinero, soloFecha } from './formato'
+import type { ReactNode } from 'react'
+import { dinero, dineroCorto, enTexto, porcentaje, soloFecha } from './formato'
+import type { Actividad, ResumenFinanzas } from './tipos'
+import { Etiqueta, Vacio } from './ui'
 
-export type AccionesFinanzas = {
-  eliminarMovimiento: (m: Movimiento) => void
-  alternarActividad: (a: Actividad) => void
-  eliminarActividad: (a: Actividad) => void
+// La cuenta del grupo escrita como estado de cuenta: qué entra, qué sale y qué queda
+export function EstadoDeCuenta({ resumen: r }: { resumen: ResumenFinanzas }) {
+  return (
+    <dl className="cuenta">
+      <div>
+        <dt>Aportaciones de los alumnos</dt>
+        <dd>{dinero(r.aportaciones)}</dd>
+      </div>
+      <div>
+        <dt>Ingresos de las actividades</dt>
+        <dd>+ {dinero(r.ingresosActividades)}</dd>
+      </div>
+      <div>
+        <dt>Gastos</dt>
+        <dd className="sale">− {dinero(r.egresos)}</dd>
+      </div>
+      <div className="cuenta-total">
+        <dt>Disponible</dt>
+        <dd>{dinero(r.disponible)}</dd>
+      </div>
+    </dl>
+  )
 }
 
-export type ModoFinanzas = 'todo' | 'resumen' | 'movimientos'
-
-type Props = {
-  modo?: ModoFinanzas
-  resumen: ResumenFinanzas | null
-  actividades: Actividad[] | null
-  movimientos: Movimiento[] | null
-  error: string
-  acciones?: AccionesFinanzas
-}
-
-function Dona({ aportaciones, actividades }: { aportaciones: number; actividades: number }) {
-  const total = aportaciones + actividades
-  if (total <= 0) return null
+// De dónde viene el dinero: aportaciones contra actividades
+export function OrigenDelDinero({ resumen: r }: { resumen: ResumenFinanzas }) {
+  const total = r.aportaciones + r.ingresosActividades
+  if (total <= 0) return <Vacio>La gráfica aparece con el primer pago o ingreso.</Vacio>
 
   const radio = 40
-  const circunferencia = 2 * Math.PI * radio
-  const largo = (aportaciones / total) * circunferencia
+  const vuelta = 2 * Math.PI * radio
+  const parte = r.aportaciones / total
+  const ambas = parte > 0 && parte < 1
+  const hueco = ambas ? 2 : 0 // separación entre los dos tramos
+
+  const tramos = [
+    { nombre: 'Aportaciones', valor: r.aportaciones, desde: 0, largo: parte, clase: 'verde' },
+    {
+      nombre: 'Actividades',
+      valor: r.ingresosActividades,
+      desde: parte,
+      largo: 1 - parte,
+      clase: 'oro',
+    },
+  ]
+  const pct = Math.round(parte * 100)
 
   return (
-    <div className="dona-contenedor">
-      <svg viewBox="0 0 100 100" width="140" height="140" role="img"
-        aria-label="Aportaciones de alumnos contra ingresos de actividades">
-        <circle cx="50" cy="50" r={radio} fill="none" stroke="var(--acento2)" strokeWidth="16" />
-        <circle
-          cx="50"
-          cy="50"
-          r={radio}
-          fill="none"
-          stroke="var(--acento)"
-          strokeWidth="16"
-          strokeDasharray={`${largo} ${circunferencia - largo}`}
-          transform="rotate(-90 50 50)"
-        />
+    <div className="dona">
+      <svg
+        viewBox="0 0 100 100"
+        role="img"
+        aria-label={`Aportaciones ${pct}%, actividades ${100 - pct}%`}
+      >
+        {tramos
+          .filter((t) => t.largo > 0)
+          .map((t) => (
+            <circle
+              key={t.nombre}
+              className={`trazo-${t.clase}`}
+              cx="50"
+              cy="50"
+              r={radio}
+              strokeDasharray={`${Math.max(0.5, t.largo * vuelta - hueco)} ${vuelta}`}
+              transform={`rotate(${t.desde * 360 - 90} 50 50)`}
+            >
+              <title>{`${t.nombre}: ${dinero(t.valor)}`}</title>
+            </circle>
+          ))}
+        <text x="50" y="49" className="dona-total">
+          {dineroCorto(Math.round(total))}
+        </text>
+        <text x="50" y="60" className="dona-pie">
+          reunidos
+        </text>
       </svg>
-      <ul className="leyenda">
-        <li>
-          <span className="punto" style={{ background: 'var(--acento)' }} />
-          Aportaciones de alumnos
-          <strong>{Math.round((aportaciones / total) * 100)}%</strong>
-        </li>
-        <li>
-          <span className="punto" style={{ background: 'var(--acento2)' }} />
-          Actividades
-          <strong>{Math.round((actividades / total) * 100)}%</strong>
-        </li>
+      <ul>
+        {tramos.map((t, i) => (
+          <li key={t.nombre}>
+            <span className={`punto fondo-${t.clase}`} />
+            <span>
+              {t.nombre}
+              <strong>
+                {i === 0 ? pct : 100 - pct}%, {dineroCorto(t.valor)}
+              </strong>
+            </span>
+          </li>
+        ))}
       </ul>
     </div>
   )
 }
 
-function BarrasActividades({ actividades }: { actividades: Actividad[] }) {
-  const conMovimientos = actividades.filter((a) => a.ingresos > 0 || a.egresos > 0)
-  if (conMovimientos.length === 0) return null
+// Ganancia de cada actividad desde una misma línea de cero: a la derecha
+// lo que dejó, a la izquierda lo que todavía no se recupera.
+export function GananciaPorActividad({ actividades }: { actividades: Actividad[] }) {
+  const con = actividades
+    .filter((a) => a.ingresos > 0 || a.egresos > 0)
+    .sort((a, b) => b.neto - a.neto)
+  if (con.length === 0) {
+    return <Vacio>Aquí se compara cuánto dejó cada actividad, en cuanto tengan movimientos.</Vacio>
+  }
 
-  const maximo = Math.max(...conMovimientos.map((a) => Math.abs(a.neto)), 1)
+  const minimo = Math.min(0, ...con.map((a) => a.neto))
+  const maximo = Math.max(0, ...con.map((a) => a.neto))
+  const rango = maximo - minimo || 1
+  const cero = (-minimo / rango) * 100
 
   return (
-    <>
-      <h3>Ganancia neta por actividad</h3>
-      {conMovimientos.map((a) => (
-        <div key={a.id} className="barra-fila">
-          <span className="barra-nombre">{a.nombre}</span>
-          <div className="barra-h">
-            <div
-              className={a.neto < 0 ? 'neg' : ''}
-              style={{ width: `${(Math.abs(a.neto) / maximo) * 100}%` }}
-            />
-          </div>
-          <strong className="barra-valor">{dinero(a.neto)}</strong>
-        </div>
-      ))}
-    </>
+    <ul className="barras">
+      {con.map((a) => {
+        const ancho = (Math.abs(a.neto) / rango) * 100
+        return (
+          <li key={a.id} title={`Ingresos ${dinero(a.ingresos)}, gastos ${dinero(a.egresos)}`}>
+            <span className="barras-nombre">{a.nombre}</span>
+            <strong>{dineroCorto(a.neto)}</strong>
+            <span className="barras-pista">
+              <i
+                className={a.neto < 0 ? 'negativa' : ''}
+                style={{ left: `${a.neto < 0 ? cero - ancho : cero}%`, width: `${ancho}%` }}
+              />
+              {minimo < 0 && <b style={{ left: `${cero}%` }} />}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-export default function FinanzasVista({
-  modo = 'todo',
-  resumen,
-  actividades,
-  movimientos,
-  error,
-  acciones,
-}: Props) {
-  const [verDetalle, setVerDetalle] = useState(false)
+type ListaProps = {
+  actividades: Actividad[]
+  acciones?: (a: Actividad) => ReactNode
+  vacio?: ReactNode
+}
 
-  const mostrarTabla = modo === 'movimientos' || (modo === 'todo' && verDetalle)
-
+export function ListaActividades({ actividades, acciones, vacio }: ListaProps) {
+  if (actividades.length === 0) {
+    return <Vacio accion={vacio}>Todavía no hay actividades para juntar fondos.</Vacio>
+  }
   return (
-    <section>
-      <h2>{modo === 'movimientos' ? 'Movimientos' : 'Finanzas de la generación'}</h2>
-      {error && <p className="error">{error}</p>}
-      {!resumen && !error && <p className="suave">Cargando…</p>}
-
-      {modo !== 'movimientos' && resumen && (
-        <>
-          <div className="cifras cuatro">
-            <div>
-              <span className="suave">Aportaciones</span>
-              <strong>{dinero(resumen.aportaciones)}</strong>
-            </div>
-            <div>
-              <span className="suave">Actividades</span>
-              <strong>{dinero(resumen.ingresosActividades)}</strong>
-            </div>
-            <div>
-              <span className="suave">Gastos</span>
-              <strong>{dinero(resumen.egresos)}</strong>
-            </div>
-            <div>
-              <span className="suave">Disponible</span>
-              <strong>{dinero(resumen.disponible)}</strong>
-            </div>
-          </div>
-
-          <Dona
-            aportaciones={resumen.aportaciones}
-            actividades={resumen.ingresosActividades}
-          />
-        </>
-      )}
-
-      {modo !== 'movimientos' && actividades && <BarrasActividades actividades={actividades} />}
-
-      {modo !== 'movimientos' && <h3>Actividades</h3>}
-      {modo !== 'movimientos' && actividades && actividades.length === 0 && (
-        <p className="suave">Aún no hay actividades registradas.</p>
-      )}
-      {modo !== 'movimientos' && actividades?.map((a) => (
-        <article key={a.id} className={`item ${a.estado === 'ACTIVA' ? '' : 'inactivo'}`}>
-          <div className="item-cabecera">
-            <strong>{a.nombre}</strong>
-            <span className="etiqueta">{a.estado}</span>
+    <ul className="lista">
+      {actividades.map((a) => (
+        <li key={a.id} className={a.estado === 'ACTIVA' ? '' : 'apagado'}>
+          <div className="lista-cabecera">
+            <h3>{a.nombre}</h3>
+            {a.estado !== 'ACTIVA' && <Etiqueta>{enTexto(a.estado)}</Etiqueta>}
+            {a.fecha && <span className="suave">{soloFecha(a.fecha)}</span>}
           </div>
           {a.descripcion && <p className="mensaje">{a.descripcion}</p>}
           <p className="suave">
-            Ingresos {dinero(a.ingresos)} · Gastos {dinero(a.egresos)} · Neto{' '}
-            {dinero(a.neto)}
-            {a.meta ? ` · Meta ${dinero(a.meta)}` : ''}
-            {a.fecha ? ` · ${soloFecha(a.fecha)}` : ''}
+            Entró {dineroCorto(a.ingresos)} y se gastó {dineroCorto(a.egresos)}.{' '}
+            {a.neto < 0 ? 'Faltan por recuperar ' : 'Quedan '}
+            <strong>{dineroCorto(Math.abs(a.neto))}</strong>
+            {a.meta && a.neto >= 0
+              ? `, el ${porcentaje(a.neto, a.meta)}% de su meta de ${dineroCorto(a.meta)}`
+              : ''}
+            {a.meta && a.neto < 0 ? `. Su meta es de ${dineroCorto(a.meta)}` : ''}.
           </p>
-          {acciones && (
-            <div className="acciones">
-              <button
-                type="button"
-                className="secundario"
-                onClick={() => acciones.alternarActividad(a)}
-              >
-                {a.estado === 'ACTIVA' ? 'Marcar terminada' : 'Reactivar'}
-              </button>
-              <button
-                type="button"
-                className="peligro"
-                onClick={() => acciones.eliminarActividad(a)}
-              >
-                Eliminar
-              </button>
-            </div>
-          )}
-        </article>
+          {acciones && <div className="acciones">{acciones(a)}</div>}
+        </li>
       ))}
-
-      {modo === 'todo' && (
-        <p>
-          <button type="button" className="enlace" onClick={() => setVerDetalle((v) => !v)}>
-            {verDetalle ? 'Ocultar el detalle de movimientos' : 'Ver el detalle de movimientos'}
-          </button>
-        </p>
-      )}
-
-      {mostrarTabla && movimientos && movimientos.length === 0 && (
-        <p className="suave">Aún no hay movimientos registrados.</p>
-      )}
-
-      {mostrarTabla && movimientos && movimientos.length > 0 && (
-        <div className="tabla-contenedor">
-          <table>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Tipo</th>
-                <th>Concepto</th>
-                <th>Actividad</th>
-                <th>Monto</th>
-                {acciones && <th></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {movimientos.map((m) => (
-                <tr key={m.id}>
-                  <td data-label="Fecha">{soloFecha(m.fecha)}</td>
-                  <td data-label="Tipo">{m.tipo === 'INGRESO' ? 'Ingreso' : 'Gasto'}</td>
-                  <td data-label="Concepto">{m.concepto}</td>
-                  <td data-label="Actividad">{m.actividad ?? '—'}</td>
-                  <td data-label="Monto" className={m.tipo === 'EGRESO' ? 'gasto' : ''}>
-                    {m.tipo === 'EGRESO' ? '−' : '+'}
-                    {dinero(m.monto)}
-                  </td>
-                  {acciones && (
-                    <td>
-                      <button
-                        type="button"
-                        className="peligro"
-                        onClick={() => acciones.eliminarMovimiento(m)}
-                      >
-                        Eliminar
-                      </button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+    </ul>
   )
 }

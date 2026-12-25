@@ -1,112 +1,112 @@
-import { dinero, fechaHora } from './formato'
-import ResumenGeneral from './ResumenGeneral'
-import { useLista } from './useLista'
+import { useState } from 'react'
+import Cordon from './Cordon'
+import {
+  dinero,
+  dineroCorto,
+  plural,
+  porcentaje,
+  porNombre,
+  restante,
+  simplificar,
+} from './formato'
+import TablaPagos from './TablaPagos'
+import type { EstadoGraduado, Pago } from './tipos'
+import { Buscador, Carga, Etiqueta, Filtro, Seccion, Vacio } from './ui'
+import { useDato } from './useDato'
 
-type EstadoGraduado = {
-  id: number
-  identificador: string
-  registrado: boolean
-  total: number
-  pagado: number
-}
+type Grupo = 'todos' | 'sinPagos' | 'enCamino' | 'completos'
 
-type Pago = {
-  id: number
-  identificador: string
-  fecha: string
-  monto: number
-  concepto: string
-  estado: string
-}
+const grupoDe = (g: EstadoGraduado): Grupo =>
+  g.pagado <= 0 ? 'sinPagos' : g.pagado >= g.total ? 'completos' : 'enCamino'
 
-function EstadoGraduados({ token }: { token: string }) {
-  const estado = useLista<EstadoGraduado>('/api/Graduados/estado', token)
+function EstadoGraduados() {
+  const estado = useDato<EstadoGraduado[]>('/api/Graduados/estado')
+  const [buscar, setBuscar] = useState('')
+  const [grupo, setGrupo] = useState<Grupo>('todos')
 
   return (
-    <section>
-      <h2>Estado de los graduados</h2>
-      {estado.error && <p className="error">{estado.error}</p>}
-      {!estado.datos && !estado.error && <p className="suave">Cargando…</p>}
-      {estado.datos && estado.datos.length === 0 && (
-        <p className="suave">Aún no hay graduados registrados.</p>
-      )}
-      {estado.datos && estado.datos.length > 0 && (
-        <div className="tabla-contenedor">
-          <table>
-            <thead>
-              <tr>
-                <th>Graduado</th>
-                <th>Cuenta</th>
-                <th>Meta</th>
-                <th>Pagado</th>
-                <th>Falta</th>
-              </tr>
-            </thead>
-            <tbody>
-              {estado.datos.map((g) => (
-                <tr key={g.id}>
-                  <td data-label="Graduado">{g.identificador}</td>
-                  <td data-label="Cuenta">{g.registrado ? 'Registrada' : 'Pendiente'}</td>
-                  <td data-label="Meta">{dinero(g.total)}</td>
-                  <td data-label="Pagado">{dinero(g.pagado)}</td>
-                  <td data-label="Falta">{dinero(Math.max(0, g.total - g.pagado))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+    <Seccion titulo="Cómo va cada quien">
+      <Carga fuente={estado} lineas={6}>
+        {(todos) => {
+          if (todos.length === 0) return <Vacio>Aún no hay graduados en la lista.</Vacio>
+          const contar = (g: Grupo) => todos.filter((x) => grupoDe(x) === g).length
+          const lista = todos
+            .filter((g) => grupo === 'todos' || grupoDe(g) === grupo)
+            .filter((g) => simplificar(g.identificador).includes(simplificar(buscar)))
+            .sort(porNombre)
+          return (
+            <>
+              <div className="herramientas">
+                <Buscador valor={buscar} onCambiar={setBuscar} que="nombre" />
+                <Filtro
+                  nombre="Avance"
+                  activo={grupo}
+                  onElegir={setGrupo}
+                  opciones={[
+                    { id: 'todos', texto: 'Todos', cuantos: todos.length },
+                    { id: 'sinPagos', texto: 'Sin pagos', cuantos: contar('sinPagos') },
+                    { id: 'enCamino', texto: 'En camino', cuantos: contar('enCamino') },
+                    { id: 'completos', texto: 'Completos', cuantos: contar('completos') },
+                  ]}
+                />
+              </div>
+              {lista.length === 0 ? (
+                <Vacio>Nadie coincide con esa búsqueda.</Vacio>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Nombre</th>
+                      <th>Avance</th>
+                      <th className="monto">Pagado</th>
+                      <th className="monto">Falta</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lista.map((g) => {
+                      const falta = restante(g.total, g.pagado)
+                      return (
+                        <tr key={g.id}>
+                          <td>
+                            <span className="nombre-fila">{g.identificador}</span>
+                            {!g.registrado && <Etiqueta>Sin cuenta</Etiqueta>}
+                            <small className="solo-cel">
+                              {falta > 0 ? `Le faltan ${dineroCorto(falta)}` : 'Meta cubierta'}
+                            </small>
+                          </td>
+                          <td className="no-cel celda-avance">
+                            <Cordon
+                              fino
+                              valor={porcentaje(g.pagado, g.total)}
+                              nombre={`Avance de ${g.identificador}`}
+                            />
+                          </td>
+                          <td className="monto">{dinero(g.pagado)}</td>
+                          <td className="monto no-cel">{dinero(falta)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}
+              <p className="suave">{plural(lista.length, 'persona', 'personas')} en esta lista.</p>
+            </>
+          )
+        }}
+      </Carga>
+    </Seccion>
   )
 }
 
-function TodosLosPagos({ token }: { token: string }) {
-  const pagos = useLista<Pago>('/api/Pagos', token)
+export default function VistaComite() {
+  const pagos = useDato<Pago[]>('/api/Pagos')
 
-  return (
-    <section>
-      <h2>Pagos registrados</h2>
-      {pagos.error && <p className="error">{pagos.error}</p>}
-      {!pagos.datos && !pagos.error && <p className="suave">Cargando…</p>}
-      {pagos.datos && pagos.datos.length === 0 && (
-        <p className="suave">Aún no hay pagos registrados.</p>
-      )}
-      {pagos.datos && pagos.datos.length > 0 && (
-        <div className="tabla-contenedor">
-          <table>
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Graduado</th>
-                <th>Concepto</th>
-                <th>Monto</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagos.datos.map((p) => (
-                <tr key={p.id}>
-                  <td data-label="Fecha">{fechaHora(p.fecha)}</td>
-                  <td data-label="Graduado">{p.identificador}</td>
-                  <td data-label="Concepto">{p.concepto}</td>
-                  <td data-label="Monto">{dinero(p.monto)}</td>
-                  <td data-label="Estado">{p.estado}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  )
-}
-
-export default function VistaComite({ token }: { token: string }) {
   return (
     <>
-      <ResumenGeneral token={token} />
-      <EstadoGraduados token={token} />
-      <TodosLosPagos token={token} />
+      <EstadoGraduados />
+      <Seccion titulo="Pagos registrados">
+        <TablaPagos fuente={pagos} />
+      </Seccion>
     </>
   )
 }

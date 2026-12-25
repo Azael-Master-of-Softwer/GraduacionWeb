@@ -1,5 +1,6 @@
 ﻿using GraduacionWeb.API.Data;
 using GraduacionWeb.API.DTOs;
+using GraduacionWeb.API.Helpers;
 using GraduacionWeb.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -34,6 +35,10 @@ namespace GraduacionWeb.API.Controllers
             _context = context;
         }
 
+        private const string CodigoUsado =
+            "Este código ya se usó para crear una cuenta. " +
+            "Si fuiste tú, entra con tu correo y contraseña.";
+
         // REGISTRO
         [AllowAnonymous]
         [EnableRateLimiting("auth")]
@@ -55,7 +60,7 @@ namespace GraduacionWeb.API.Controllers
             // 3. Comprobar que el código todavía no fue utilizado
             if (!string.IsNullOrEmpty(graduado.ApplicationUserId))
             {
-                return BadRequest("Este código de registro ya fue utilizado.");
+                return BadRequest(CodigoUsado);
             }
 
             // 4. Todo lo siguiente se hace dentro de una transacción:
@@ -68,7 +73,7 @@ namespace GraduacionWeb.API.Controllers
             {
                 UserName = registro.Email,
                 Email = registro.Email,
-                Nombre = registro.Nombre
+                Nombre = registro.Nombre.Trim()
             };
 
             var resultado = await _userManager.CreateAsync(
@@ -101,7 +106,7 @@ namespace GraduacionWeb.API.Controllers
             if (filasActualizadas == 0)
             {
                 // Otra persona usó el código justo antes: se cancela todo
-                return BadRequest("Este código de registro ya fue utilizado.");
+                return BadRequest(CodigoUsado);
             }
 
             // 8. Confirmar la transacción
@@ -148,13 +153,30 @@ namespace GraduacionWeb.API.Controllers
                 return Unauthorized("Correo o contraseña incorrectos.");
             }
 
+            var claimsCuenta = await _userManager.GetClaimsAsync(usuario);
+
+            return Ok(new
+            {
+                mensaje = "Login correcto",
+                token = await CrearTokenAsync(usuario),
+                debeCambiarPassword = claimsCuenta
+                    .Any(c => c.Type == PasswordHelper.ClaimDebeCambiar)
+            });
+        }
+
+        // Token de sesión con los datos y roles de la cuenta. Dura 2 horas.
+        private async Task<string> CrearTokenAsync(ApplicationUser usuario)
+        {
             var roles = await _userManager.GetRolesAsync(usuario);
 
             var claims = new List<Claim>
             {
                 new Claim(ClaimTypes.NameIdentifier, usuario.Id),
                 new Claim(ClaimTypes.Name, usuario.UserName ?? ""),
-                new Claim(ClaimTypes.Email, usuario.Email ?? "")
+                new Claim(ClaimTypes.Email, usuario.Email ?? ""),
+                new Claim("nombre", usuario.Nombre),
+                // Cambia junto con la contraseña: ver OnTokenValidated en Program.cs
+                new Claim("sello", usuario.SecurityStamp ?? "")
             };
 
             foreach (var rol in roles)
@@ -181,13 +203,57 @@ namespace GraduacionWeb.API.Controllers
                 signingCredentials: credentials
             );
 
-            var tokenString = new JwtSecurityTokenHandler()
-                .WriteToken(token);
+            return new JwtSecurityTokenHandler().WriteToken(token);
+        }
 
+        // CAMBIAR MI CONTRASEÑA (cualquier cuenta con sesión iniciada)
+        [Authorize]
+        [EnableRateLimiting("auth")]
+        [HttpPost("cambiar-password")]
+        public async Task<IActionResult> CambiarPassword(CambiarPasswordDto dto)
+        {
+            var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            var usuario = usuarioId == null
+                ? null
+                : await _userManager.FindByIdAsync(usuarioId);
+
+            if (usuario == null)
+            {
+                return Unauthorized();
+            }
+
+            if (dto.PasswordNueva == dto.PasswordActual)
+            {
+                return BadRequest("La contraseña nueva debe ser distinta a la actual.");
+            }
+
+            var resultado = await _userManager.ChangePasswordAsync(
+                usuario,
+                dto.PasswordActual,
+                dto.PasswordNueva
+            );
+
+            if (!resultado.Succeeded)
+            {
+                return BadRequest(resultado.Errors);
+            }
+
+            // Si entró con una contraseña temporal, ya cumplió con cambiarla
+            var marcas = (await _userManager.GetClaimsAsync(usuario))
+                .Where(c => c.Type == PasswordHelper.ClaimDebeCambiar)
+                .ToList();
+
+            if (marcas.Count > 0)
+            {
+                await _userManager.RemoveClaimsAsync(usuario, marcas);
+            }
+
+            // Las demás sesiones se cierran; esta sigue con un token nuevo
             return Ok(new
             {
-                mensaje = "Login correcto",
-                token = tokenString
+                mensaje = "Contraseña actualizada.",
+                token = await CrearTokenAsync(usuario)
             });
         }
     }

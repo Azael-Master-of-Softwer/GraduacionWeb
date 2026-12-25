@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Authorization;
 using System.Threading.RateLimiting;
 using Microsoft.OpenApi;
+using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -100,6 +101,26 @@ builder.Services.AddAuthentication(options =>
             Encoding.UTF8.GetBytes(jwtKey)
         )
     };
+
+    // Un token deja de servir si la cuenta se eliminó o si su contraseña cambió
+    // después de crearlo. Así, restablecer una contraseña cierra las otras sesiones.
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async contexto =>
+        {
+            var cuentas = contexto.HttpContext.RequestServices
+                .GetRequiredService<UserManager<ApplicationUser>>();
+
+            var id = contexto.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var sello = contexto.Principal?.FindFirstValue("sello");
+            var cuenta = id == null ? null : await cuentas.FindByIdAsync(id);
+
+            if (cuenta == null || (sello != null && sello != cuenta.SecurityStamp))
+            {
+                contexto.Fail("La sesión ya no es válida.");
+            }
+        }
+    };
 });
 
 builder.Services.AddAuthorization(options =>
@@ -115,10 +136,16 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("auth", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconocida",
+            // En Render la conexión llega de un intermediario: la dirección real de la
+            // persona viene en este encabezado. Sin él, todos compartirían el límite.
+            httpContext.Request.Headers["CF-Connecting-IP"].FirstOrDefault()
+                ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                ?? "desconocida",
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 20,
+                // Alto a propósito: en el wifi de la escuela muchos salen con la misma
+                // dirección. Además, cada cuenta se bloquea sola tras 5 fallos.
+                PermitLimit = 100,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -137,7 +164,12 @@ builder.Services.AddCors(options =>
 });
 
 
+// Si algo falla por dentro, se responde un error 500 sin detalles internos
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 using (var scope = app.Services.CreateScope())
 {

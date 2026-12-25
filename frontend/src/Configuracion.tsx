@@ -1,125 +1,80 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
-import { dinero } from './formato'
-import type { General } from './ResumenGeneral'
-import { useDato } from './useDato'
+import { enviar } from './api'
+import { avisar, confirmar } from './avisar'
+import { alMediodia, dineroCorto, FECHA_MALA, fechaMala, leerMonto, plural } from './formato'
+import type { General } from './tipos'
+import { Campo, CampoFecha, CampoMonto, Carga, ErrorFormulario, Seccion } from './ui'
+import { refrescarDatos, useDato } from './useDato'
+import { useEnvio } from './useEnvio'
 
-type FormularioProps = {
-  inicial: General
-  token: string
-  onGuardado: (mensaje: string) => void
+export default function Configuracion() {
+  const general = useDato<General>('/api/Configuracion/general')
+
+  return (
+    <Seccion titulo="Datos de la graduación" className="angosta">
+      <Carga fuente={general}>{(g) => <Formulario inicial={g} />}</Carga>
+    </Seccion>
+  )
 }
 
-function Formulario({ inicial, token, onGuardado }: FormularioProps) {
-  const [fecha, setFecha] = useState(
-    inicial.fechaGraduacion ? inicial.fechaGraduacion.slice(0, 10) : '',
-  )
-  const [meta, setMeta] = useState(
-    inicial.metaPorAlumno != null ? String(inicial.metaPorAlumno) : '',
-  )
-  const [error, setError] = useState('')
-  const [guardando, setGuardando] = useState(false)
+function Formulario({ inicial }: { inicial: General }) {
+  // null: no se ha tocado, así que muestra lo que diga el servidor
+  const [fechaNueva, setFecha] = useState<string | null>(null)
+  const [metaNueva, setMeta] = useState<string | null>(null)
+  const fecha = fechaNueva ?? inicial.fechaGraduacion?.slice(0, 10) ?? ''
+  const meta = metaNueva ?? (inicial.metaPorAlumno != null ? String(inicial.metaPorAlumno) : '')
+  const envio = useEnvio()
 
-  async function guardar(e: FormEvent) {
+  async function guardar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setError('')
-
-    const metaNumero = meta.trim() === '' ? null : Number(meta)
-    if (metaNumero !== null && !(metaNumero > 0)) {
-      setError('La meta por persona debe ser mayor a 0.')
-      return
+    if (fechaMala(e.currentTarget)) return envio.setError(FECHA_MALA)
+    const cantidad = meta.trim() === '' ? null : leerMonto(meta)
+    if (meta.trim() !== '' && cantidad === null) {
+      return envio.setError('Escribe una meta válida, por ejemplo 3000.')
     }
 
-    const cambiaMeta = metaNumero !== null && metaNumero !== inicial.metaPorAlumno
-    if (cambiaMeta && inicial.graduados > 0) {
-      const seguro = window.confirm(
-        `La meta de TODOS los graduados (${inicial.graduados}) pasará a ser ${dinero(metaNumero)}. ¿Continuar?`,
-      )
+    if (cantidad !== null && cantidad !== inicial.metaPorAlumno && inicial.graduados > 0) {
+      const seguro = await confirmar({
+        titulo: 'Cambiar la meta de todos',
+        texto: `La meta de ${plural(inicial.graduados, 'persona', 'personas')} pasa a ser ${dineroCorto(cantidad)}, también la de quien tenía una distinta.`,
+        accion: 'Cambiar la meta',
+      })
       if (!seguro) return
     }
 
-    setGuardando(true)
-    try {
-      const respuesta = await api<{ metaAplicadaATodos: boolean }>(
-        '/api/Configuracion',
-        {
-          method: 'PUT',
-          body: JSON.stringify({
-            fechaGraduacion: fecha ? `${fecha}T12:00:00Z` : null,
-            metaPorAlumno: metaNumero,
-          }),
-        },
-        token,
+    void envio.guardar(async () => {
+      const r = await enviar<{ metaAplicadaATodos: boolean }>('PUT', '/api/Configuracion', {
+        fechaGraduacion: fecha ? alMediodia(fecha) : null,
+        metaPorAlumno: cantidad,
+      })
+      avisar(
+        r.metaAplicadaATodos ? 'Guardado. La meta nueva ya es la de todos.' : 'Cambios guardados.',
       )
-      onGuardado(
-        respuesta.metaAplicadaATodos
-          ? 'Guardado. La nueva meta se aplicó a todos los graduados.'
-          : 'Guardado.',
-      )
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo guardar.')
-    } finally {
-      setGuardando(false)
-    }
+      refrescarDatos()
+    })
   }
 
   return (
-    <form onSubmit={guardar} className="columna">
-      <label>
-        Fecha de la graduación
-        <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
-      </label>
-      <p className="suave ayuda">Déjala vacía si todavía no se define.</p>
-
-      <label>
-        Meta por persona (MXN)
-        <input
-          type="number"
-          min="0.01"
-          step="0.01"
-          value={meta}
-          onChange={(e) => setMeta(e.target.value)}
-          placeholder="Ej. 3000"
-        />
-      </label>
-      <p className="suave ayuda">
-        Es igual para todos. Al cambiarla, se actualiza la meta de todos los graduados. Si
-        creas un graduado sin escribir un total, se usa esta meta.
-      </p>
-
-      {error && <p className="error">{error}</p>}
-
+    <form noValidate onSubmit={(e) => void guardar(e)}>
+      <Campo
+        etiqueta="Fecha de la graduación"
+        ayuda="Con ella se calcula la cuenta regresiva. Déjala vacía si aún no se define."
+      >
+        <CampoFecha valor={fecha} onCambiar={setFecha} />
+      </Campo>
+      <Campo
+        etiqueta="Meta por persona"
+        ayuda="Es igual para todos. Al cambiarla se actualiza la de cada quien."
+      >
+        <CampoMonto valor={meta} onCambiar={setMeta} ejemplo="3000" />
+      </Campo>
+      <ErrorFormulario>{envio.error}</ErrorFormulario>
       <div>
-        <button type="submit" disabled={guardando}>
-          {guardando ? 'Guardando…' : 'Guardar configuración'}
+        <button type="submit" disabled={envio.enviando}>
+          {envio.enviando ? 'Guardando…' : 'Guardar cambios'}
         </button>
       </div>
     </form>
-  )
-}
-
-export default function Configuracion({ token }: { token: string }) {
-  const { dato, error, recargar } = useDato<General>('/api/Configuracion/general', token)
-  const [mensaje, setMensaje] = useState('')
-
-  return (
-    <section>
-      <h2>Configuración</h2>
-      {error && <p className="error">{error}</p>}
-      {!dato && !error && <p className="suave">Cargando…</p>}
-      {mensaje && <p className="ok">{mensaje}</p>}
-      {dato && (
-        <Formulario
-          key={`${dato.fechaGraduacion}-${dato.metaPorAlumno}`}
-          inicial={dato}
-          token={token}
-          onGuardado={(texto) => {
-            setMensaje(texto)
-            recargar()
-          }}
-        />
-      )}
-    </section>
   )
 }

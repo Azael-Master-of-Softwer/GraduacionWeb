@@ -1,18 +1,11 @@
-import { useState } from 'react'
-import { useLista } from './useLista'
-
-export type Aviso = {
-  id: number
-  titulo: string
-  mensaje: string
-  fecha: string
-  estado: string
-}
+import { useEffect, useState } from 'react'
+import type { Aviso } from './tipos'
+import { useDato } from './useDato'
 
 // Avisos de la generación y cuántos son nuevos para esta persona.
 // "Visto" se guarda en este dispositivo, separado por correo.
-export function useAvisosNuevos(token: string, email: string) {
-  const avisos = useLista<Aviso>('/api/Avisos', token, 120000)
+export function useAvisosNuevos(email: string, viendo: boolean) {
+  const fuente = useDato<Aviso[]>('/api/Avisos', 120000)
   const clave = `graduacion_avisos_visto_${email}`
 
   const [visto, setVisto] = useState<number>(() => {
@@ -22,10 +15,22 @@ export function useAvisosNuevos(token: string, email: string) {
       return 0
     }
   })
+  // Hasta dónde había visto antes de abrir la sección: con esto la etiqueta
+  // "Nuevo" sigue ahí mientras los lee.
+  const [corte, setCorte] = useState(visto)
 
-  const lista = avisos.datos ?? []
-  const nuevos = lista.filter((a) => a.id > visto).length
-  const mayorId = lista.reduce((m, a) => Math.max(m, a.id), 0)
+  const mayorId = (fuente.dato ?? []).reduce((m, a) => Math.max(m, a.id), 0)
+  const nuevos = (fuente.dato ?? []).filter((a) => a.id > visto).length
+
+  // Si cierra la página estando en Avisos, también cuentan como leídos
+  useEffect(() => {
+    if (!viendo || mayorId === 0) return
+    try {
+      localStorage.setItem(clave, String(mayorId))
+    } catch {
+      // Sin almacenamiento, se vuelve a avisar en la siguiente visita
+    }
+  }, [viendo, mayorId, clave])
 
   function marcarVistos() {
     if (mayorId <= visto) return
@@ -37,5 +42,14 @@ export function useAvisosNuevos(token: string, email: string) {
     setVisto(mayorId)
   }
 
-  return { avisos: avisos.datos, error: avisos.error, nuevos, visto, marcarVistos }
+  return {
+    fuente,
+    nuevos,
+    esNuevo: (a: Aviso) => a.id > corte,
+    alAbrir: () => {
+      setCorte(visto)
+      marcarVistos()
+    },
+    alCerrar: marcarVistos,
+  }
 }

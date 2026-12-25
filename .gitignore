@@ -31,3 +31,4 @@ Thumbs.db
 
 # Configuración local del backend
 backend/GraduacionWeb.API/GraduacionWeb.API/appsettings.json
+backend/GraduacionWeb.API/GraduacionWeb.API/appsettings.Production.json

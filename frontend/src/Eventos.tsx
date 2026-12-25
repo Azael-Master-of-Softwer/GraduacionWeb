@@ -1,183 +1,159 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
-import { soloFecha } from './formato'
-import { useLista } from './useLista'
-
-type Evento = {
-  id: number
-  fecha: string
-  titulo: string
-  tipo: string
-  descripcion: string
-  estado: string
-}
+import { enviar, textoDeError } from './api'
+import { avisar, confirmar } from './avisar'
+import Calendario from './Calendario'
+import { alMediodia, enTexto, FECHA_MALA, fechaMala } from './formato'
+import type { Evento } from './tipos'
+import { Campo, CampoFecha, Dialogo, ErrorFormulario } from './ui'
+import { refrescarDatos } from './useDato'
+import { useEnvio } from './useEnvio'
 
 const TIPOS = ['PAGO', 'REUNION', 'EVENTO', 'OTRO']
 const ESTADOS = ['PENDIENTE', 'COMPLETADO', 'CANCELADO']
 
-export default function Eventos({ token }: { token: string }) {
-  const eventos = useLista<Evento>('/api/EventosCalendario', token)
+async function eliminar(ev: Evento) {
+  const seguro = await confirmar({
+    titulo: 'Eliminar esta fecha',
+    texto: `"${ev.titulo}" se quita del calendario de todos. No se puede deshacer.`,
+    accion: 'Sí, eliminar',
+    peligro: true,
+  })
+  if (!seguro) return
+  try {
+    await enviar('DELETE', `/api/EventosCalendario/${ev.id}`)
+    avisar('Fecha eliminada.')
+    refrescarDatos()
+  } catch (err) {
+    avisar(textoDeError(err), 'error')
+  }
+}
 
-  const [fecha, setFecha] = useState('')
-  const [titulo, setTitulo] = useState('')
-  const [tipo, setTipo] = useState('PAGO')
-  const [descripcion, setDescripcion] = useState('')
-  const [error, setError] = useState('')
-  const [guardando, setGuardando] = useState(false)
+// El mismo calendario que ven los alumnos, con botones para cambiarlo
+export default function Eventos() {
+  const [abierto, setAbierto] = useState<{ evento: Evento | null; dia: string } | null>(null)
 
-  async function crear(e: FormEvent) {
+  return (
+    <>
+      <Calendario
+        accion={(dia) => (
+          <button type="button" onClick={() => setAbierto({ evento: null, dia })}>
+            Agregar fecha
+          </button>
+        )}
+        accionesEvento={(ev) => (
+          <>
+            <button
+              type="button"
+              className="enlace"
+              onClick={() => setAbierto({ evento: ev, dia: ev.fecha.slice(0, 10) })}
+            >
+              Editar
+            </button>
+            <button type="button" className="enlace peligro" onClick={() => void eliminar(ev)}>
+              Eliminar
+            </button>
+          </>
+        )}
+      />
+      {abierto && <FormularioEvento {...abierto} onCerrar={() => setAbierto(null)} />}
+    </>
+  )
+}
+
+type FormularioProps = { evento: Evento | null; dia: string; onCerrar: () => void }
+
+function FormularioEvento({ evento: ev, dia, onCerrar }: FormularioProps) {
+  const [fecha, setFecha] = useState(dia)
+  const [titulo, setTitulo] = useState(ev?.titulo ?? '')
+  const [tipo, setTipo] = useState(ev?.tipo ?? 'PAGO')
+  const [descripcion, setDescripcion] = useState(ev?.descripcion ?? '')
+  const [estado, setEstado] = useState(ev?.estado ?? 'PENDIENTE')
+  const envio = useEnvio()
+
+  function guardar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setError('')
-    if (!fecha) {
-      setError('Elige la fecha del evento.')
-      return
-    }
-    if (titulo.trim().length < 3) {
-      setError('El título debe tener al menos 3 caracteres.')
-      return
-    }
+    if (fechaMala(e.currentTarget)) return envio.setError(FECHA_MALA)
+    if (titulo.trim().length < 3) return envio.setError('Escribe un título, con al menos 3 letras.')
+    if (!fecha) return envio.setError('Elige la fecha.')
 
-    setGuardando(true)
-    try {
-      await api(
-        '/api/EventosCalendario',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            fecha: `${fecha}T12:00:00Z`,
-            titulo: titulo.trim(),
-            tipo,
-            descripcion: descripcion.trim(),
-          }),
-        },
-        token,
-      )
-      setFecha('')
-      setTitulo('')
-      setDescripcion('')
-      eventos.recargar()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo crear el evento.')
-    } finally {
-      setGuardando(false)
-    }
-  }
-
-  async function cambiarEstado(ev: Evento, estado: string) {
-    setError('')
-    try {
-      await api(
-        `/api/EventosCalendario/${ev.id}`,
-        {
-          method: 'PUT',
-          body: JSON.stringify({
-            fecha: ev.fecha,
-            titulo: ev.titulo,
-            tipo: ev.tipo,
-            descripcion: ev.descripcion,
-            estado,
-          }),
-        },
-        token,
-      )
-      eventos.recargar()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo actualizar el evento.')
-    }
-  }
-
-  async function eliminar(ev: Evento) {
-    if (!window.confirm(`¿Eliminar el evento "${ev.titulo}"?`)) return
-    setError('')
-    try {
-      await api(`/api/EventosCalendario/${ev.id}`, { method: 'DELETE' }, token)
-      eventos.recargar()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el evento.')
-    }
+    void envio.guardar(async () => {
+      const datos = {
+        fecha: alMediodia(fecha),
+        titulo: titulo.trim(),
+        tipo,
+        descripcion: descripcion.trim(),
+      }
+      if (ev) await enviar('PUT', `/api/EventosCalendario/${ev.id}`, { ...datos, estado })
+      else await enviar('POST', '/api/EventosCalendario', datos)
+      avisar(ev ? 'Cambios guardados.' : 'Fecha agregada al calendario.')
+      refrescarDatos()
+      onCerrar()
+    })
   }
 
   return (
-    <section>
-      <h2>Calendario</h2>
-
-      <form onSubmit={crear} className="columna">
-        <div className="fila">
-          <label>
-            Fecha
-            <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
-          </label>
-          <label>
-            Tipo
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              {TIPOS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label>
-          Título
+    <Dialogo
+      titulo={ev ? 'Editar fecha' : 'Agregar fecha'}
+      onCerrar={onCerrar}
+      bloqueado={envio.enviando}
+    >
+      <form noValidate onSubmit={guardar}>
+        <Campo etiqueta="Título">
           <input
             value={titulo}
             onChange={(e) => setTitulo(e.target.value)}
             maxLength={100}
-            placeholder="Ej. Pago de la segunda cuota"
+            placeholder="Pago de la segunda cuota"
+            autoComplete="off"
           />
-        </label>
-        <label>
-          Descripción (opcional)
+        </Campo>
+        <div className="campos-juntos">
+          <Campo etiqueta="Fecha">
+            <CampoFecha valor={fecha} onCambiar={setFecha} />
+          </Campo>
+          <Campo etiqueta="Tipo">
+            <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              {TIPOS.map((t) => (
+                <option key={t} value={t}>
+                  {enTexto(t)}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        </div>
+        <Campo etiqueta="Descripción (opcional)">
           <textarea
             value={descripcion}
             onChange={(e) => setDescripcion(e.target.value)}
             maxLength={1000}
-            rows={2}
+            rows={3}
           />
-        </label>
-        <div>
-          <button type="submit" disabled={guardando}>
-            {guardando ? 'Guardando…' : 'Agregar al calendario'}
-          </button>
-        </div>
-      </form>
-
-      {error && <p className="error">{error}</p>}
-      {eventos.error && <p className="error">{eventos.error}</p>}
-      {!eventos.datos && !eventos.error && <p className="suave">Cargando…</p>}
-      {eventos.datos && eventos.datos.length === 0 && (
-        <p className="suave">Aún no hay eventos en el calendario.</p>
-      )}
-
-      {eventos.datos?.map((ev) => (
-        <article key={ev.id} className="item">
-          <div className="item-cabecera">
-            <strong>
-              {soloFecha(ev.fecha)} · {ev.titulo}
-            </strong>
-            <span className="etiqueta">{ev.tipo}</span>
-          </div>
-          {ev.descripcion && <p className="mensaje">{ev.descripcion}</p>}
-          <div className="acciones">
-            <select
-              value={ev.estado}
-              onChange={(e) => cambiarEstado(ev, e.target.value)}
-              aria-label="Estado del evento"
-            >
-              {ESTADOS.map((s) => (
-                <option key={s} value={s}>
-                  {s}
+        </Campo>
+        {ev && (
+          <Campo
+            etiqueta="Estado"
+            ayuda="Lo completado o cancelado ya no sale en las próximas fechas."
+          >
+            <select value={estado} onChange={(e) => setEstado(e.target.value)}>
+              {ESTADOS.map((t) => (
+                <option key={t} value={t}>
+                  {enTexto(t)}
                 </option>
               ))}
             </select>
-            <button type="button" className="peligro" onClick={() => eliminar(ev)}>
-              Eliminar
-            </button>
-          </div>
-        </article>
-      ))}
-    </section>
+          </Campo>
+        )}
+        <ErrorFormulario>{envio.error}</ErrorFormulario>
+        <div className="dialogo-acciones">
+          <button type="button" className="secundario" onClick={onCerrar} disabled={envio.enviando}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={envio.enviando}>
+            {envio.enviando ? 'Guardando…' : ev ? 'Guardar cambios' : 'Agregar fecha'}
+          </button>
+        </div>
+      </form>
+    </Dialogo>
   )
 }

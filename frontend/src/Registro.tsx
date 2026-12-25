@@ -1,85 +1,88 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, ApiError } from './api'
+import { enviar } from './api'
 import CampoContrasena from './CampoContrasena'
+import { AvisoDeEspera } from './Login'
 import PantallaAcceso from './PantallaAcceso'
+import ReglasContrasena from './ReglasContrasena'
+import { contrasenaValida } from './contrasena'
+import { Campo, ErrorFormulario } from './ui'
+import { useEnvio } from './useEnvio'
 
 type Props = {
+  codigoInicial: string
   onRegistrado: (token: string) => void
-  onIrALogin: () => void
+  onIrALogin: (aviso?: string, correo?: string) => void
 }
 
-export default function Registro({ onRegistrado, onIrALogin }: Props) {
+export default function Registro({ codigoInicial, onRegistrado, onIrALogin }: Props) {
+  const [codigo, setCodigo] = useState(codigoInicial)
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [confirmar, setConfirmar] = useState('')
-  const [codigo, setCodigo] = useState('')
-  const [error, setError] = useState('')
-  const [cargando, setCargando] = useState(false)
+  const envio = useEnvio()
 
-  async function enviar(e: FormEvent) {
+  function crear(e: FormEvent) {
     e.preventDefault()
-    setError('')
+    envio.setError('')
 
-    if (password !== confirmar) {
-      setError('Las contraseñas no coinciden.')
+    if (nombre.trim().length < 2) {
+      envio.setError('Escribe tu nombre completo.')
+      return
+    }
+    if (!contrasenaValida(password)) {
+      envio.setError('A la contraseña le falta algo de la lista.')
       return
     }
 
-    setCargando(true)
-    try {
-      await api('/api/Auth/registro', {
-        method: 'POST',
-        body: JSON.stringify({
-          nombre: nombre.trim(),
-          email: email.trim(),
+    void envio.guardar(async () => {
+      const correo = email.trim()
+      await enviar('POST', '/api/Auth/registro', {
+        nombre: nombre.trim(),
+        email: correo,
+        password,
+        codigoRegistro: codigo.trim(),
+      })
+
+      // La cuenta ya existe: se entra de una vez, sin volver a escribir los datos
+      try {
+        const r = await enviar<{ token: string }>('POST', '/api/Auth/login', {
+          email: correo,
           password,
-          codigoRegistro: codigo.trim(),
-        }),
-      })
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'No se pudo conectar con el servidor. Inténtalo de nuevo.',
-      )
-      setCargando(false)
-      return
-    }
-
-    // La cuenta ya existe: se inicia sesión automáticamente
-    try {
-      const respuesta = await api<{ token: string }>('/api/Auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: email.trim(), password }),
-      })
-      onRegistrado(respuesta.token)
-    } catch {
-      setError('Tu cuenta se creó correctamente. Ahora inicia sesión.')
-      setCargando(false)
-    }
+        })
+        onRegistrado(r.token)
+      } catch {
+        onIrALogin('Tu cuenta ya está creada. Entra con tu correo y contraseña.', correo)
+      }
+    })
   }
 
   return (
     <PantallaAcceso>
-      <h1>Crear mi cuenta</h1>
-      <p className="suave">Necesitas el código de registro que te dio el comité.</p>
+      <h1>Crea tu cuenta</h1>
+      <p className="suave">Necesitas el código personal que te dio el comité.</p>
 
-      <form onSubmit={enviar}>
-        <label>
-          Código de registro
+      <form onSubmit={crear}>
+        <Campo etiqueta="Código de registro">
           <input
+            className="codigo-entrada"
             value={codigo}
-            onChange={(e) => setCodigo(e.target.value.toUpperCase())}
-            maxLength={20}
+            onChange={(e) =>
+              setCodigo(
+                e.target.value
+                  .toUpperCase()
+                  .replace(/[^0-9A-Z]/g, '')
+                  .slice(0, 8),
+              )
+            }
             autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
             required
           />
-        </label>
+        </Campo>
 
-        <label>
-          Nombre
+        <Campo etiqueta="Nombre completo">
           <input
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
@@ -87,60 +90,40 @@ export default function Registro({ onRegistrado, onIrALogin }: Props) {
             autoComplete="name"
             required
           />
-        </label>
+        </Campo>
 
-        <label>
-          Correo
+        <Campo etiqueta="Correo" ayuda="Con este correo vas a entrar.">
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="email"
+            maxLength={256}
             required
           />
-        </label>
+        </Campo>
 
-        <label>
-          Contraseña
-          <CampoContrasena
-            value={password}
-            onChange={setPassword}
-            autoComplete="new-password"
-            minLength={8}
-          />
-        </label>
-        <p className="suave ayuda">
-          Mínimo 8 caracteres, con mayúscula, minúscula, número y un símbolo.
-        </p>
+        <div>
+          <Campo etiqueta="Contraseña">
+            <CampoContrasena value={password} onChange={setPassword} autoComplete="new-password" />
+          </Campo>
+          <ReglasContrasena valor={password} />
+        </div>
 
-        <label>
-          Confirmar contraseña
-          <CampoContrasena
-            value={confirmar}
-            onChange={setConfirmar}
-            autoComplete="new-password"
-          />
-        </label>
+        <ErrorFormulario>{envio.error}</ErrorFormulario>
 
-        {error && <p className="error">{error}</p>}
-
-        <button type="submit" disabled={cargando}>
-          {cargando ? 'Creando cuenta…' : 'Crear cuenta'}
+        <button type="submit" disabled={envio.enviando}>
+          {envio.enviando ? 'Creando cuenta…' : 'Crear cuenta'}
         </button>
-
-        {cargando && (
-          <p className="suave">
-            La primera vez del día puede tardar hasta un minuto en responder.
-          </p>
-        )}
+        <AvisoDeEspera activo={envio.enviando} />
       </form>
 
-      <p className="suave pie">
-        ¿Ya tienes cuenta?{' '}
-        <button type="button" className="enlace" onClick={onIrALogin}>
-          Iniciar sesión
+      <div className="acceso-pie">
+        <p>¿Ya tienes cuenta?</p>
+        <button type="button" className="secundario" onClick={() => onIrALogin()}>
+          Entrar
         </button>
-      </p>
+      </div>
     </PantallaAcceso>
   )
 }

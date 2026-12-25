@@ -4,11 +4,11 @@ namespace GraduacionWeb.API.DTOs
 {
     public class EventoCrearDto
     {
-        [Required]
+        [Required(ErrorMessage = "Elige la fecha.")]
         public DateTime? Fecha { get; set; }
 
-        [Required]
-        [StringLength(100, MinimumLength = 3)]
+        [Required(ErrorMessage = "Escribe el título.")]
+        [StringLength(100, MinimumLength = 3, ErrorMessage = "El título debe tener entre 3 y 100 caracteres.")]
         public string Titulo { get; set; } = string.Empty;
 
         [Required]
@@ -16,7 +16,7 @@ namespace GraduacionWeb.API.DTOs
             ErrorMessage = "El tipo debe ser PAGO, REUNION, EVENTO u OTRO.")]
         public string Tipo { get; set; } = string.Empty;
 
-        [StringLength(1000)]
+        [StringLength(1000, ErrorMessage = "La descripción no puede pasar de 1000 caracteres.")]
         public string Descripcion { get; set; } = string.Empty;
     }
 
